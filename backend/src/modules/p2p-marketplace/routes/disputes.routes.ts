@@ -12,7 +12,7 @@ export const p2pDisputesRoutes = new Elysia({ prefix: '/api/v1/p2p/disputes' })
 
   // Create dispute
   .post('/', async ({ body, user, tenantId }) => {
-    return await disputeService.createDispute({ ...body, tenantId, openedBy: user.id });
+    return await disputeService.createDispute({ ...(body as any), tenantId, openedBy: user.id });
   }, {
     body: t.Object({
       tradeId: t.String(),
@@ -32,8 +32,8 @@ export const p2pDisputesRoutes = new Elysia({ prefix: '/api/v1/p2p/disputes' })
     return await disputeService.resolveDispute(
       params.id,
       user.id,
-      body.resolution,
-      body.favorOf
+      (body as any).resolution,
+      (body as any).favorOf
     );
   }, {
     body: t.Object({

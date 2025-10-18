@@ -1,10 +1,11 @@
 /**
  * Department Membership Routes
- * Routes for managing department members
+ * Routes for managing department members with tenant enforcement
  */
 
 import { Elysia, t } from 'elysia';
-import { sessionGuard } from '../../auth/middleware/session.middleware';
+import { sessionGuard, requireTenant, requireRole } from '../../auth/middleware/session.middleware';
+import { enhancedRateLimitMiddleware } from '../../rate-limiting/middleware/enhanced-rate-limit.middleware';
 import {
   addMemberToDepartment,
   removeMemberFromDepartment,
@@ -15,18 +16,28 @@ import {
   isUserMemberOfDepartment,
   getMemberRole,
 } from '../services/membership.service';
+import { ForbiddenError } from '@/utils/errors';
 
-/**
- * Department membership routes
- */
+const READ_ROLES = ['super_admin', 'ceo', 'admin', 'manager', 'user', 'viewer'];
+const MANAGE_ROLES = new Set(['super_admin', 'ceo', 'admin', 'manager']);
+
+function assertManageAccess(userRoles: string[]) {
+  if (!userRoles.some((role) => MANAGE_ROLES.has(role))) {
+    throw new ForbiddenError('User does not have permission to manage department members');
+  }
+}
+
 export const membershipRoutes = new Elysia({ prefix: '/api/departments', name: 'department-membership-routes' })
   .use(sessionGuard)
+  .use(requireTenant)
+  .use(requireRole(READ_ROLES))
+  .use(enhancedRateLimitMiddleware)
 
   // Get department members
   .get(
     '/:id/members',
-    async ({ params }) => {
-      const members = await getDepartmentMembers(params.id);
+    async ({ params, tenantId }) => {
+      const members = await getDepartmentMembers(tenantId, params.id);
       return {
         success: true,
         data: members,
@@ -45,11 +56,11 @@ export const membershipRoutes = new Elysia({ prefix: '/api/departments', name: '
     }
   )
 
-  // Get user departments
+  // Get user departments within tenant
   .get(
     '/user/:userId/departments',
-    async ({ params }) => {
-      const departments = await getUserDepartments(params.userId);
+    async ({ params, tenantId }) => {
+      const departments = await getUserDepartments(tenantId, params.userId);
       return {
         success: true,
         data: departments,
@@ -63,7 +74,7 @@ export const membershipRoutes = new Elysia({ prefix: '/api/departments', name: '
       detail: {
         tags: ['Department Membership'],
         summary: 'Get user departments',
-        description: 'Get all departments a user belongs to',
+        description: 'Get all departments a user belongs to within the tenant',
       },
     }
   )
@@ -71,8 +82,8 @@ export const membershipRoutes = new Elysia({ prefix: '/api/departments', name: '
   // Check if user is member
   .get(
     '/:id/members/:userId/check',
-    async ({ params }) => {
-      const isMember = await isUserMemberOfDepartment(params.userId, params.id);
+    async ({ params, tenantId }) => {
+      const isMember = await isUserMemberOfDepartment(tenantId, params.userId, params.id);
       return {
         success: true,
         isMember,
@@ -86,7 +97,7 @@ export const membershipRoutes = new Elysia({ prefix: '/api/departments', name: '
       detail: {
         tags: ['Department Membership'],
         summary: 'Check membership',
-        description: 'Check if user is member of department',
+        description: 'Check if user is member of department within the tenant',
       },
     }
   )
@@ -94,8 +105,8 @@ export const membershipRoutes = new Elysia({ prefix: '/api/departments', name: '
   // Get member role
   .get(
     '/:id/members/:userId/role',
-    async ({ params }) => {
-      const role = await getMemberRole(params.userId, params.id);
+    async ({ params, tenantId }) => {
+      const role = await getMemberRole(tenantId, params.userId, params.id);
       return {
         success: true,
         role,
@@ -109,7 +120,7 @@ export const membershipRoutes = new Elysia({ prefix: '/api/departments', name: '
       detail: {
         tags: ['Department Membership'],
         summary: 'Get member role',
-        description: 'Get user role in department',
+        description: 'Get user role in department within the tenant',
       },
     }
   )
@@ -117,11 +128,13 @@ export const membershipRoutes = new Elysia({ prefix: '/api/departments', name: '
   // Add member to department
   .post(
     '/:id/members',
-    async ({ params, body, user }) => {
+    async ({ params, body, tenantId, user, userRoles }) => {
+      assertManageAccess(userRoles);
       const member = await addMemberToDepartment({
+        tenantId,
         departmentId: params.id,
-        userId: body.userId,
-        role: body.role,
+        userId: (body as any).userId,
+        role: (body as any).role,
         assignedBy: user.id,
       });
       return {
@@ -151,8 +164,9 @@ export const membershipRoutes = new Elysia({ prefix: '/api/departments', name: '
   // Remove member from department
   .delete(
     '/:id/members/:userId',
-    async ({ params }) => {
-      await removeMemberFromDepartment(params.id, params.userId);
+    async ({ params, tenantId, userRoles }) => {
+      assertManageAccess(userRoles);
+      await removeMemberFromDepartment(tenantId, params.id, params.userId);
       return {
         success: true,
         message: 'Member removed successfully',
@@ -174,11 +188,13 @@ export const membershipRoutes = new Elysia({ prefix: '/api/departments', name: '
   // Update member role
   .put(
     '/:id/members/:userId/role',
-    async ({ params, body }) => {
+    async ({ params, body, tenantId, userRoles }) => {
+      assertManageAccess(userRoles);
       const member = await updateMemberRole({
+        tenantId,
         departmentId: params.id,
         userId: params.userId,
-        role: body.role,
+        role: (body as any).role,
       });
       return {
         success: true,
@@ -207,8 +223,9 @@ export const membershipRoutes = new Elysia({ prefix: '/api/departments', name: '
   // Toggle member status
   .patch(
     '/:id/members/:userId/toggle-status',
-    async ({ params }) => {
-      const member = await toggleMemberStatus(params.id, params.userId);
+    async ({ params, tenantId, userRoles }) => {
+      assertManageAccess(userRoles);
+      const member = await toggleMemberStatus(tenantId, params.id, params.userId);
       return {
         success: true,
         message: `Member ${member.isActive ? 'activated' : 'deactivated'} successfully`,
@@ -227,3 +244,4 @@ export const membershipRoutes = new Elysia({ prefix: '/api/departments', name: '
       },
     }
   );
+

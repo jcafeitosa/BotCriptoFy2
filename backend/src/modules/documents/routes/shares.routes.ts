@@ -27,11 +27,12 @@ export const sharesRoutes = new Elysia({ prefix: '/documents' })
           throw new BadRequestError('User has no tenant membership');
         }
 
+        const bodyData = body as any;
         const result = await documentsService.shareDocument(
           {
             documentId: params.id,
-            ...body,
-          } as any,
+            ...bodyData,
+          },
           userId,
           tenantId
         );

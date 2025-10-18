@@ -77,12 +77,18 @@ export class TemplateService {
     template: EmailTemplate,
     context: TemplateRenderContext,
   ): Promise<{ subject: string; html: string; text: string }> {
-    return TemplateRenderer.renderEmail(
+    const rendered = await TemplateRenderer.renderEmail(
       template.subject,
       template.htmlContent,
       template.textContent,
       context,
     );
+    
+    return {
+      subject: rendered.subject,
+      html: rendered.htmlContent,
+      text: rendered.textContent,
+    };
   }
 }
 

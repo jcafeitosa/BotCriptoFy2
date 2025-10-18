@@ -3,7 +3,7 @@
  * Zod schemas for KB article operations
  */
 
-import { z } from 'elysia';
+import { z } from 'zod';
 
 /**
  * Create Article Schema

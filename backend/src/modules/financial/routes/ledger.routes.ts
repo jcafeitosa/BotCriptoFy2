@@ -48,7 +48,7 @@ export const ledgerRoutes = new Elysia({ prefix: '/api/v1/ledger' })
       };
     },
     {
-      beforeHandle: [requirePermission('financial', 'write')],
+      beforeHandle: [requirePermission('financial', 'write')] as any,
       body: t.Object({
         entry: t.Object({
           entryNumber: t.String(),
@@ -73,7 +73,7 @@ export const ledgerRoutes = new Elysia({ prefix: '/api/v1/ledger' })
           })
         ),
       }),
-    }
+    } as any
   )
 
   /**
@@ -99,11 +99,11 @@ export const ledgerRoutes = new Elysia({ prefix: '/api/v1/ledger' })
       };
     },
     {
-      beforeHandle: [requirePermission('financial', 'read')],
+      beforeHandle: [requirePermission('financial', 'read')] as any,
       params: t.Object({
         id: t.String(),
       }),
-    }
+    } as any
   )
 
   /**
@@ -129,11 +129,11 @@ export const ledgerRoutes = new Elysia({ prefix: '/api/v1/ledger' })
       };
     },
     {
-      beforeHandle: [requirePermission('financial', 'manage')],
+      beforeHandle: [requirePermission('financial', 'manage')] as any,
       params: t.Object({
         id: t.String(),
       }),
-    }
+    } as any
   )
 
   /**
@@ -164,14 +164,14 @@ export const ledgerRoutes = new Elysia({ prefix: '/api/v1/ledger' })
       };
     },
     {
-      beforeHandle: [requirePermission('financial', 'manage')],
+      beforeHandle: [requirePermission('financial', 'manage')] as any,
       params: t.Object({
         id: t.String(),
       }),
       body: t.Object({
         reason: t.String(),
       }),
-    }
+    } as any
   )
 
   /**
@@ -204,7 +204,7 @@ export const ledgerRoutes = new Elysia({ prefix: '/api/v1/ledger' })
       };
     },
     {
-      beforeHandle: [requirePermission('financial', 'write')],
+      beforeHandle: [requirePermission('financial', 'write')] as any,
       body: t.Object({
         code: t.String(),
         name: t.String(),
@@ -224,7 +224,7 @@ export const ledgerRoutes = new Elysia({ prefix: '/api/v1/ledger' })
         isTaxDeductible: t.Optional(t.Boolean()),
         currency: t.Optional(t.String()),
       }),
-    }
+    } as any
   )
 
   /**
@@ -250,8 +250,8 @@ export const ledgerRoutes = new Elysia({ prefix: '/api/v1/ledger' })
       };
     },
     {
-      beforeHandle: [requirePermission('financial', 'read')],
-    }
+      beforeHandle: [requirePermission('financial', 'read')] as any,
+    } as any
   )
 
   /**
@@ -281,14 +281,14 @@ export const ledgerRoutes = new Elysia({ prefix: '/api/v1/ledger' })
       };
     },
     {
-      beforeHandle: [requirePermission('financial', 'read')],
+      beforeHandle: [requirePermission('financial', 'read')] as any,
       params: t.Object({
         id: t.String(),
       }),
       query: t.Object({
         fiscalPeriod: t.String(),
       }),
-    }
+    } as any
   )
 
   /**
@@ -314,11 +314,11 @@ export const ledgerRoutes = new Elysia({ prefix: '/api/v1/ledger' })
       };
     },
     {
-      beforeHandle: [requirePermission('financial', 'read')],
+      beforeHandle: [requirePermission('financial', 'read')] as any,
       query: t.Object({
         fiscalPeriod: t.String(),
       }),
-    }
+    } as any
   )
 
   /**
@@ -348,9 +348,9 @@ export const ledgerRoutes = new Elysia({ prefix: '/api/v1/ledger' })
       };
     },
     {
-      beforeHandle: [requirePermission('financial', 'manage')],
+      beforeHandle: [requirePermission('financial', 'manage')] as any,
       params: t.Object({
         period: t.String(),
       }),
-    }
+    } as any
   );

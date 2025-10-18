@@ -9,6 +9,7 @@ import { ollamaService } from '../services/ollama.service';
 import { MastraAgentService } from '../services/mastra-agent.service';
 import { AgentWorkflowsService } from '../services/agent-workflows.service';
 import logger from '@/utils/logger';
+import type { AgentQueryRequest, AgentActionRequest, AgentCommunicationRequest } from '../types/agents.types';
 
 export const agentsRoutes = new Elysia({ prefix: '/agents' })
   /**

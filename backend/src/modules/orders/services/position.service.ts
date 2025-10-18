@@ -181,11 +181,13 @@ export class PositionService {
       });
 
       try {
-        if (typeof restHandle.client.fetchPositions !== 'function') {
+        // Note: fetchPositions is available on futures exchanges via CCXT
+        const client = restHandle.client as any;
+        if (typeof client.fetchPositions !== 'function') {
           throw new NotFoundError('Exchange does not support position fetching via CCXT');
         }
 
-        const exchangePositions = await restHandle.client.fetchPositions();
+        const exchangePositions = await client.fetchPositions();
 
         let synced = 0;
         for (const exchangePosition of exchangePositions) {

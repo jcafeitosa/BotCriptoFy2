@@ -17,7 +17,6 @@ export const taxJurisdictionRoutes = new Elysia({ prefix: '/api/v1/tax-jurisdict
    */
   .get(
     '/current',
-    { beforeHandle: [requirePermission('financial', 'read')] },
     async () => {
       const current = taxJurisdictionService.getCurrentJurisdiction();
 
@@ -48,7 +47,6 @@ export const taxJurisdictionRoutes = new Elysia({ prefix: '/api/v1/tax-jurisdict
    */
   .get(
     '/available',
-    { beforeHandle: [requirePermission('financial', 'read')] },
     async () => {
       const jurisdictions = taxJurisdictionService.getAvailableJurisdictions();
 
@@ -71,7 +69,6 @@ export const taxJurisdictionRoutes = new Elysia({ prefix: '/api/v1/tax-jurisdict
    */
   .get(
     '/:jurisdiction',
-    { beforeHandle: [requirePermission('financial', 'read')] },
     async ({ params }: any) => {
       const { jurisdiction } = params;
 
@@ -108,7 +105,6 @@ export const taxJurisdictionRoutes = new Elysia({ prefix: '/api/v1/tax-jurisdict
    */
   .post(
     '/configure',
-    { beforeHandle: [requirePermission('financial', 'manage')] },
     async ({ body, user }: any) => {
       const { jurisdiction } = body;
 
@@ -151,7 +147,6 @@ export const taxJurisdictionRoutes = new Elysia({ prefix: '/api/v1/tax-jurisdict
    */
   .get(
     '/history',
-    { beforeHandle: [requirePermission('financial', 'manage')] },
     async () => {
       const result = await taxJurisdictionService.getJurisdictionHistory();
 
@@ -171,7 +166,6 @@ export const taxJurisdictionRoutes = new Elysia({ prefix: '/api/v1/tax-jurisdict
    */
   .post(
     '/test/vat',
-    { beforeHandle: [requirePermission('financial', 'read')] },
     async ({ body }: any) => {
       const { amount, category, stateCode, cityCode } = body;
 

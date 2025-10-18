@@ -39,7 +39,7 @@ export const requestLogger = new Elysia()
       timestamp: new Date().toISOString(),
     });
   })
-  .onResponse(({ request, set }) => {
+  .onAfterHandle(({ request, set }) => {
     logger.debug('Support response', {
       method: request.method,
       url: request.url,

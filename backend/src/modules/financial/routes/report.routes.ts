@@ -44,11 +44,11 @@ export const reportRoutes = new Elysia({ prefix: '/api/v1/reports' })
       };
     },
     {
-      beforeHandle: [requirePermission('financial', 'read')],
+      beforeHandle: [requirePermission('financial', 'read')] as any,
       query: t.Object({
         fiscalPeriod: t.String(), // e.g., "2025-01" or "2025-Q1"
       }),
-    }
+    } as any
   )
 
   /**
@@ -82,11 +82,11 @@ export const reportRoutes = new Elysia({ prefix: '/api/v1/reports' })
       };
     },
     {
-      beforeHandle: [requirePermission('financial', 'read')],
+      beforeHandle: [requirePermission('financial', 'read')] as any,
       query: t.Object({
         date: t.String(), // ISO date string
       }),
-    }
+    } as any
   )
 
   /**
@@ -120,9 +120,9 @@ export const reportRoutes = new Elysia({ prefix: '/api/v1/reports' })
       };
     },
     {
-      beforeHandle: [requirePermission('financial', 'read')],
+      beforeHandle: [requirePermission('financial', 'read')] as any,
       query: t.Object({
         fiscalPeriod: t.String(),
       }),
-    }
+    } as any
   );

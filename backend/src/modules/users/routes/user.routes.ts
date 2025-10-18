@@ -80,11 +80,11 @@ export const userRoutes = new Elysia({ prefix: '/api/v1/user', name: 'user-route
     async ({ user, session, body }) => {
       // Verify user is member of the tenant
       const userTenants = await getUserTenants(user.id);
-      const targetTenant = userTenants.find((t) => t.id === body.tenantId);
+      const targetTenant = userTenants.find((t) => t.id === (body as any).tenantId);
 
       if (!targetTenant) {
         throw new NotFoundError('Tenant not found or user is not a member', {
-          tenantId: body.tenantId,
+          tenantId: (body as any).tenantId,
         });
       }
 
@@ -93,11 +93,11 @@ export const userRoutes = new Elysia({ prefix: '/api/v1/user', name: 'user-route
         throw new BadRequestError('No active session found');
       }
 
-      await setActiveOrganization(session.id, body.tenantId);
+      await setActiveOrganization(session.id, (body as any).tenantId);
       await UsersProfileService.invalidateProfile(user.id);
 
       // Get updated profile with new tenant
-      const profile = await UsersProfileService.getProfile(user.id, body.tenantId);
+      const profile = await UsersProfileService.getProfile(user.id, (body as any).tenantId);
 
       return { success: true, data: { activeTenant: { id: targetTenant.id, name: targetTenant.name, type: targetTenant.type, profileType: targetTenant.profileType }, profile } };
     },

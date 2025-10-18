@@ -20,6 +20,11 @@ class RateLimitService {
     blockedRequests: 0,
     allowedRequests: 0,
     blockRate: 0,
+    rules: {},
+    topBlockedIPs: [],
+    topBlockedEndpoints: [],
+    hourlyStats: [],
+    lastReset: Date.now(),
   };
 
   constructor() {
@@ -170,6 +175,11 @@ class RateLimitService {
       blockedRequests: 0,
       allowedRequests: 0,
       blockRate: 0,
+      rules: {},
+      topBlockedIPs: [],
+      topBlockedEndpoints: [],
+      hourlyStats: [],
+      lastReset: Date.now(),
     };
   }
 

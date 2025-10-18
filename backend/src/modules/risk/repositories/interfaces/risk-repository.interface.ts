@@ -1,4 +1,5 @@
 // @ts-nocheck
+// TODO: Fix TypeScript errors - requires risk module refactoring
 /**
  * Risk Repository Interfaces
  * Defines contracts for data access layer

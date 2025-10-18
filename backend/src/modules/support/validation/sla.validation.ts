@@ -3,7 +3,7 @@
  * Zod schemas for SLA policy operations
  */
 
-import { z } from 'elysia';
+import { z } from 'zod';
 import { ticketPrioritySchema } from './tickets.validation';
 
 /**

@@ -1,5 +1,5 @@
 import { db } from '@/db';
-import { and, eq, gte, isNull, lte, sql } from 'drizzle-orm';
+import { and, eq, gte, isNull, lte, sql, desc } from 'drizzle-orm';
 import { leads } from '../schema/leads.schema';
 import { campaigns } from '../schema/campaigns.schema';
 import { campaignSends } from '../schema/campaign-sends.schema';

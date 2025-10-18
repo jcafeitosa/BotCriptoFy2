@@ -1,4 +1,5 @@
 // @ts-nocheck
+// TODO: Fix TypeScript errors - requires risk module refactoring
 /**
  * Drizzle Risk Profile Repository
  * Concrete implementation using Drizzle ORM

@@ -99,7 +99,7 @@ export const sentimentRoutes = new Elysia({ prefix: '/sentiment' })
    * Get trending topics
    * IMPORTANT: Must come BEFORE /:symbol to avoid conflicts
    */
-  .get('/trending', async ({ query }) => {
+  .get('/trending', async ({ query }: any) => {
     const { limit, symbol } = query as { limit?: string; symbol?: string };
 
     const trending = symbol
@@ -119,7 +119,7 @@ export const sentimentRoutes = new Elysia({ prefix: '/sentiment' })
    * GET /sentiment/news
    * Get recent news articles
    */
-  .get('/news', async ({ query }) => {
+  .get('/news', async ({ query }: any) => {
     const { symbol, source, limit, filter } = query as {
       symbol?: string;
       source?: string;
@@ -207,7 +207,7 @@ export const sentimentRoutes = new Elysia({ prefix: '/sentiment' })
    * POST /sentiment/analyze
    * Analyze custom text
    */
-  .post('/analyze', async ({ body }) => {
+  .post('/analyze', async ({ body }: any) => {
     const { text, options } = body as {
       text: string;
       options?: {
@@ -254,7 +254,7 @@ export const sentimentRoutes = new Elysia({ prefix: '/sentiment' })
    * POST /sentiment/analyze/batch
    * Batch analyze multiple texts
    */
-  .post('/analyze/batch', async ({ body }) => {
+  .post('/analyze/batch', async ({ body }: any) => {
     const { texts, options } = body as {
       texts: Array<{ id: string; text: string }>;
       options?: any;
@@ -571,7 +571,7 @@ export const sentimentRoutes = new Elysia({ prefix: '/sentiment' })
    * GET /sentiment/aggregate
    * Get aggregated sentiment for multiple symbols
    */
-  .get('/aggregate', async ({ query }) => {
+  .get('/aggregate', async ({ query }: any) => {
     const { symbols, timeframe } = query as { symbols?: string; timeframe?: string };
 
     if (!symbols) {
@@ -659,7 +659,7 @@ export const sentimentRoutes = new Elysia({ prefix: '/sentiment' })
    * POST /sentiment/multi-source
    * Analyze sentiment from multiple sources
    */
-  .post('/multi-source', async ({ body }) => {
+  .post('/multi-source', async ({ body }: any) => {
     const { symbol, sources, timeframe } = body as {
       symbol: string;
       sources?: string[];
@@ -689,7 +689,7 @@ export const sentimentRoutes = new Elysia({ prefix: '/sentiment' })
    * POST /sentiment/batch
    * Batch analyze sentiment for multiple symbols
    */
-  .post('/batch', async ({ body }) => {
+  .post('/batch', async ({ body }: any) => {
     const { symbols, options } = body as {
       symbols: string[];
       options?: {
@@ -934,7 +934,7 @@ export const sentimentRoutes = new Elysia({ prefix: '/sentiment' })
    * GET /sentiment/aggregate
    * Aggregate sentiment across multiple symbols
    */
-  .get('/aggregate', async ({ query }) => {
+  .get('/aggregate', async ({ query }: any) => {
     const symbols = query.symbols?.split(',') || [];
     const timeframe = query.timeframe || '24h';
 
@@ -1041,7 +1041,7 @@ export const sentimentRoutes = new Elysia({ prefix: '/sentiment' })
    * POST /sentiment/multi-source
    * Analyze sentiment from multiple sources
    */
-  .post('/multi-source', async ({ body }) => {
+  .post('/multi-source', async ({ body }: any) => {
     const { symbol, sources, timeframe } = body;
 
     const results = await sentimentAggregator.analyzeMultiSource(
@@ -1070,7 +1070,7 @@ export const sentimentRoutes = new Elysia({ prefix: '/sentiment' })
    * POST /sentiment/correlation
    * Calculate sentiment-price correlation
    */
-  .post('/correlation', async ({ body }) => {
+  .post('/correlation', async ({ body }: any) => {
     const { symbol, timeframe } = body;
 
     try {
@@ -1190,7 +1190,7 @@ export const sentimentRoutes = new Elysia({ prefix: '/sentiment' })
    * POST /sentiment/batch
    * Batch analyze multiple texts
    */
-  .post('/batch', async ({ body }) => {
+  .post('/batch', async ({ body }: any) => {
     const { texts } = body;
 
     if (!Array.isArray(texts) || texts.length === 0) {

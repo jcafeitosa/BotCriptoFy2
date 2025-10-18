@@ -11,10 +11,11 @@ export const socialAnalyticsRoutes = new Elysia({ prefix: '/api/v1/social/analyt
   .use(requireTenant)
 
   .get('/traders/:id/performance', async ({ params, query, tenantId }) => {
+    const period = (query.period || 'monthly') as 'daily' | 'weekly' | 'monthly' | 'yearly';
     return await performanceService.getPerformance(
       params.id,
       tenantId,
-      query.period || 'monthly'
+      period
     );
   }, {
     query: t.Object({

@@ -12,7 +12,7 @@ export const p2pPaymentRoutes = new Elysia({ prefix: '/api/v1/p2p/payment-method
 
   // Create payment method
   .post('/', async ({ body, user, tenantId }) => {
-    return await paymentService.createPaymentMethod({ ...body, tenantId, userId: user.id });
+    return await paymentService.createPaymentMethod({ ...(body as any), tenantId, userId: user.id });
   }, {
     body: t.Object({
       methodType: t.String(),
@@ -22,6 +22,6 @@ export const p2pPaymentRoutes = new Elysia({ prefix: '/api/v1/p2p/payment-method
   })
 
   // Get user payment methods
-  .get('/', async ({ user, tenantId }) => {
+  .get('/', async ({ user, tenantId }: any) => {
     return await paymentService.getUserPaymentMethods(user.id, tenantId);
   });

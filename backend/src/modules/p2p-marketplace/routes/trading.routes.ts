@@ -13,7 +13,7 @@ export const p2pTradingRoutes = new Elysia({ prefix: '/api/v1/p2p/trading' })
 
   // Create trade
   .post('/', async ({ body, user, tenantId }) => {
-    return await tradeService.createTrade({ ...body, tenantId, buyerId: user.id });
+    return await tradeService.createTrade({ ...(body as any), tenantId, buyerId: user.id });
   }, {
     body: t.Object({
       orderId: t.String(),
@@ -37,13 +37,13 @@ export const p2pTradingRoutes = new Elysia({ prefix: '/api/v1/p2p/trading' })
   })
 
   // Complete trade
-  .post('/:id/complete', async ({ params }) => {
+  .post('/:id/complete', async ({ params }: any) => {
     return await tradeService.completeTrade(params.id);
   })
 
   // Find matching orders
   .post('/match', async ({ body, tenantId }) => {
-    return await matchingService.findMatchingOrders(body, tenantId);
+    return await matchingService.findMatchingOrders(body as any, tenantId);
   }, {
     body: t.Object({
       amount: t.Number(),

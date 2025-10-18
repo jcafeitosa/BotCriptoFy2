@@ -27,7 +27,7 @@ export const foldersRoutes = new Elysia({ prefix: '/folders' })
           throw new BadRequestError('User has no tenant membership');
         }
 
-        const result = await foldersService.createFolder(body, userId, tenantId);
+        const result = await foldersService.createFolder(body as any, userId, tenantId);
 
         if (!result.success) {
           set.status = 400;
@@ -298,7 +298,7 @@ export const foldersRoutes = new Elysia({ prefix: '/folders' })
 
         const result = await foldersService.moveFolder(
           params.id,
-          body.newParentId || null,
+          (body as any).newParentId || null,
           userId,
           tenantId
         );

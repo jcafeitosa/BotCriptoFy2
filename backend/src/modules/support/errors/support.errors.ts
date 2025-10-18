@@ -127,6 +127,15 @@ export class ForbiddenError extends SupportError {
 }
 
 /**
+ * Permission Denied Error (403)
+ */
+export class PermissionDeniedError extends SupportError {
+  constructor(message: string = 'Permission denied', details?: Record<string, any>) {
+    super(message, 403, 'PERMISSION_DENIED', details);
+  }
+}
+
+/**
  * Tenant Inactive Error (403)
  */
 export class TenantInactiveError extends SupportError {
@@ -165,6 +174,18 @@ export class DuplicateSLAPolicyError extends SupportError {
       'DUPLICATE_SLA_POLICY',
       { priority }
     );
+  }
+}
+
+/**
+ * SLA Policy Conflict Error (409) - Alias for DuplicateSLAPolicyError
+ */
+export class SLAPolicyConflictError extends DuplicateSLAPolicyError {
+  constructor(priority: string, tenantId?: string) {
+    super(priority);
+    if (tenantId) {
+      Object.assign(this.details, { tenantId });
+    }
   }
 }
 

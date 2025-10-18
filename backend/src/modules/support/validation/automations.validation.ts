@@ -3,15 +3,13 @@
  * Zod schemas for ticket automation operations
  */
 
-import { z } from 'elysia';
+import { z } from 'zod';
 import { ticketPrioritySchema, ticketStatusSchema } from './tickets.validation';
 
 /**
  * Automation Trigger Enum
  */
-export const automationTriggerSchema = z.enum(['on_create', 'on_update', 'on_status_change', 'on_assign'], {
-  errorMap: () => ({ message: 'Invalid trigger type' }),
-});
+export const automationTriggerSchema = z.enum(['on_create', 'on_update', 'on_status_change', 'on_assign']);
 
 /**
  * Automation Conditions Schema

@@ -651,7 +651,7 @@ export const ceoRoutes = new Elysia({ prefix: '/api/v1/ceo' })
         }
 
         const result = await ceoService.saveDashboardConfig({
-          ...body,
+          ...(body as any),
           userId: user.id,
           tenantId,
         });

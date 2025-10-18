@@ -86,9 +86,9 @@ export function zodResponseValidation<T>(schema: any) {
 export function zodErrorHandler() {
   return new Elysia()
     .onError(({ error, set }) => {
-      if (error.name === 'ZodError') {
+      if ((error as any).name === 'ZodError') {
         set.status = 400;
-        return formatZodError(error);
+        return formatZodError(error as any);
       }
     });
 }

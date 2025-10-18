@@ -60,7 +60,7 @@ export const budgetRoutes = new Elysia({ prefix: '/api/v1/budgets' })
       };
     },
     {
-      beforeHandle: [requirePermission('financial', 'write')],
+      beforeHandle: [requirePermission('financial', 'write')] as any,
       body: t.Object({
         budget: t.Object({
           name: t.String(),
@@ -122,7 +122,7 @@ export const budgetRoutes = new Elysia({ prefix: '/api/v1/budgets' })
       };
     },
     {
-      beforeHandle: [requirePermission('financial', 'read')],
+      beforeHandle: [requirePermission('financial', 'read')] as any,
       params: t.Object({
         id: t.String(),
       }),
@@ -152,7 +152,7 @@ export const budgetRoutes = new Elysia({ prefix: '/api/v1/budgets' })
       };
     },
     {
-      beforeHandle: [requirePermission('financial', 'read')],
+      beforeHandle: [requirePermission('financial', 'read')] as any,
       params: t.Object({
         id: t.String(),
       }),
@@ -187,7 +187,7 @@ export const budgetRoutes = new Elysia({ prefix: '/api/v1/budgets' })
       };
     },
     {
-      beforeHandle: [requirePermission('financial', 'write')],
+      beforeHandle: [requirePermission('financial', 'write')] as any,
       params: t.Object({
         alertId: t.String(),
       }),
@@ -225,7 +225,7 @@ export const budgetRoutes = new Elysia({ prefix: '/api/v1/budgets' })
       };
     },
     {
-      beforeHandle: [requirePermission('financial', 'write')],
+      beforeHandle: [requirePermission('financial', 'write')] as any,
       body: t.Object({
         budgetId: t.String(),
         adjustmentNumber: t.String(),
@@ -269,7 +269,7 @@ export const budgetRoutes = new Elysia({ prefix: '/api/v1/budgets' })
       };
     },
     {
-      beforeHandle: [requirePermission('financial', 'write')],
+      beforeHandle: [requirePermission('financial', 'write')] as any,
       params: t.Object({
         id: t.String(),
       }),

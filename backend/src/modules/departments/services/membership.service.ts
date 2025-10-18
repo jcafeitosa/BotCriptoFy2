@@ -1,65 +1,120 @@
 /**
  * Department Membership Service
- * Manages user assignments to departments
+ * Manages user assignments to departments with tenant safety
  */
 
-import { db } from '@/db';
+import { and, eq } from 'drizzle-orm';
 import { departmentMembers, departments } from '../schema/departments.schema';
 import { users } from '../../auth/schema/auth.schema';
-import { eq, and } from 'drizzle-orm';
-import { NotFoundError, ConflictError } from '@/utils/errors';
+import { tenantMembers } from '../../tenants/schema/tenants.schema';
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+} from '@/utils/errors';
+import { getDepartmentsDb } from '../test-helpers/db-access';
+import { invalidateTenantDepartmentCaches } from '../utils/cache.util';
+import { getDepartmentById } from './department.service';
+
+type MemberRole = 'manager' | 'member' | 'viewer';
+
+interface MembershipRecord {
+  id: string;
+  departmentId: string;
+  userId: string;
+  isActive: boolean;
+}
+
+async function ensureUserExists(userId: string) {
+  const db = getDepartmentsDb();
+  const [user] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+
+  if (!user) {
+    throw new NotFoundError('User not found', { userId });
+  }
+}
+
+async function ensureTenantMembership(tenantId: string, userId: string) {
+  const db = getDepartmentsDb();
+  const [membership] = await db
+    .select({ id: tenantMembers.id, status: tenantMembers.status })
+    .from(tenantMembers)
+    .where(and(eq(tenantMembers.tenantId, tenantId), eq(tenantMembers.userId, userId)))
+    .limit(1);
+
+  if (!membership) {
+    throw new ForbiddenError('User is not a member of this tenant', { tenantId, userId });
+  }
+
+  if (membership.status !== 'active') {
+    throw new ForbiddenError('Tenant membership is not active for this user', {
+      tenantId,
+      userId,
+      status: membership.status,
+    });
+  }
+}
+
+async function findDepartmentMember(
+  tenantId: string,
+  departmentId: string,
+  userId: string
+): Promise<MembershipRecord | null> {
+  const db = getDepartmentsDb();
+
+  const [record] = await db
+    .select({
+      id: departmentMembers.id,
+      departmentId: departmentMembers.departmentId,
+      userId: departmentMembers.userId,
+      isActive: departmentMembers.isActive,
+    })
+    .from(departmentMembers)
+    .where(
+      and(
+        eq(departmentMembers.departmentId, departmentId),
+        eq(departmentMembers.userId, userId)
+      )
+    )
+    .limit(1);
+
+  if (!record) {
+    return null;
+  }
+
+  // Ensure department belongs to tenant (will throw if not)
+  await getDepartmentById(tenantId, departmentId);
+  return record;
+}
 
 /**
  * Add user to department
  */
 export async function addMemberToDepartment(params: {
+  tenantId: string;
   departmentId: string;
   userId: string;
-  role: 'manager' | 'member' | 'viewer';
+  role: MemberRole;
   assignedBy: string;
 }) {
-  // Verify department exists
-  const [department] = await db
-    .select()
-    .from(departments)
-    .where(eq(departments.id, params.departmentId))
-    .limit(1);
+  await getDepartmentById(params.tenantId, params.departmentId);
+  await ensureUserExists(params.userId);
+  await ensureTenantMembership(params.tenantId, params.userId);
+  await ensureTenantMembership(params.tenantId, params.assignedBy);
 
-  if (!department) {
-    throw new NotFoundError('Department not found', { departmentId: params.departmentId });
-  }
-
-  // Verify user exists
-  const [user] = await db
-    .select()
-    .from(users)
-    .where(eq(users.id, params.userId))
-    .limit(1);
-
-  if (!user) {
-    throw new NotFoundError('User not found', { userId: params.userId });
-  }
-
-  // Check if user is already a member
-  const existing = await db
-    .select()
-    .from(departmentMembers)
-    .where(
-      and(
-        eq(departmentMembers.departmentId, params.departmentId),
-        eq(departmentMembers.userId, params.userId)
-      )
-    )
-    .limit(1);
-
-  if (existing.length > 0) {
+  const existing = await findDepartmentMember(params.tenantId, params.departmentId, params.userId);
+  if (existing) {
     throw new ConflictError('User is already a member of this department', {
       departmentId: params.departmentId,
       userId: params.userId,
     });
   }
 
-  // Add member
+  const db = getDepartmentsDb();
   const [member] = await db
     .insert(departmentMembers)
     .values({
@@ -71,23 +126,19 @@ export async function addMemberToDepartment(params: {
     })
     .returning();
 
+  await invalidateTenantDepartmentCaches(params.tenantId, params.departmentId, params.userId);
   return member;
 }
 
 /**
  * Remove user from department
  */
-export async function removeMemberFromDepartment(departmentId: string, userId: string) {
-  const [member] = await db
-    .select()
-    .from(departmentMembers)
-    .where(
-      and(
-        eq(departmentMembers.departmentId, departmentId),
-        eq(departmentMembers.userId, userId)
-      )
-    )
-    .limit(1);
+export async function removeMemberFromDepartment(
+  tenantId: string,
+  departmentId: string,
+  userId: string
+) {
+  const member = await findDepartmentMember(tenantId, departmentId, userId);
 
   if (!member) {
     throw new NotFoundError('Member not found in this department', {
@@ -96,6 +147,7 @@ export async function removeMemberFromDepartment(departmentId: string, userId: s
     });
   }
 
+  const db = getDepartmentsDb();
   await db
     .delete(departmentMembers)
     .where(
@@ -105,6 +157,7 @@ export async function removeMemberFromDepartment(departmentId: string, userId: s
       )
     );
 
+  await invalidateTenantDepartmentCaches(tenantId, departmentId, userId);
   return { success: true };
 }
 
@@ -112,21 +165,12 @@ export async function removeMemberFromDepartment(departmentId: string, userId: s
  * Update member role
  */
 export async function updateMemberRole(params: {
+  tenantId: string;
   departmentId: string;
   userId: string;
-  role: 'manager' | 'member' | 'viewer';
+  role: MemberRole;
 }) {
-  const [member] = await db
-    .select()
-    .from(departmentMembers)
-    .where(
-      and(
-        eq(departmentMembers.departmentId, params.departmentId),
-        eq(departmentMembers.userId, params.userId)
-      )
-    )
-    .limit(1);
-
+  const member = await findDepartmentMember(params.tenantId, params.departmentId, params.userId);
   if (!member) {
     throw new NotFoundError('Member not found in this department', {
       departmentId: params.departmentId,
@@ -134,20 +178,25 @@ export async function updateMemberRole(params: {
     });
   }
 
+  const db = getDepartmentsDb();
   const [updated] = await db
     .update(departmentMembers)
     .set({ role: params.role })
     .where(eq(departmentMembers.id, member.id))
     .returning();
 
+  await invalidateTenantDepartmentCaches(params.tenantId, params.departmentId, params.userId);
   return updated;
 }
 
 /**
- * Get department members
+ * Get department members (ensures tenant ownership).
  */
-export async function getDepartmentMembers(departmentId: string) {
-  const members = await db
+export async function getDepartmentMembers(tenantId: string, departmentId: string) {
+  await getDepartmentById(tenantId, departmentId);
+
+  const db = getDepartmentsDb();
+  return db
     .select({
       id: departmentMembers.id,
       userId: departmentMembers.userId,
@@ -161,15 +210,16 @@ export async function getDepartmentMembers(departmentId: string) {
     .from(departmentMembers)
     .leftJoin(users, eq(departmentMembers.userId, users.id))
     .where(eq(departmentMembers.departmentId, departmentId));
-
-  return members;
 }
 
 /**
- * Get user departments
+ * Get user departments for tenant.
  */
-export async function getUserDepartments(userId: string) {
-  const userDepts = await db
+export async function getUserDepartments(tenantId: string, userId: string) {
+  await ensureTenantMembership(tenantId, userId);
+
+  const db = getDepartmentsDb();
+  return db
     .select({
       id: departmentMembers.id,
       departmentId: departmentMembers.departmentId,
@@ -177,78 +227,91 @@ export async function getUserDepartments(userId: string) {
       isActive: departmentMembers.isActive,
       assignedAt: departmentMembers.assignedAt,
       departmentName: departments.name,
-      departmentType: departments.type,
       departmentSlug: departments.slug,
+      departmentType: departments.type,
     })
     .from(departmentMembers)
-    .leftJoin(departments, eq(departmentMembers.departmentId, departments.id))
+    .innerJoin(
+      departments,
+      and(
+        eq(departmentMembers.departmentId, departments.id),
+        eq(departments.tenantId, tenantId)
+      )
+    )
     .where(eq(departmentMembers.userId, userId));
-
-  return userDepts;
 }
 
 /**
- * Check if user is member of department
+ * Check if user is active member.
  */
-export async function isUserMemberOfDepartment(userId: string, departmentId: string): Promise<boolean> {
+export async function isUserMemberOfDepartment(
+  tenantId: string,
+  userId: string,
+  departmentId: string
+): Promise<boolean> {
+  const member = await findDepartmentMember(tenantId, departmentId, userId);
+  return !!member && member.isActive;
+}
+
+/**
+ * Get member role in department.
+ */
+export async function getMemberRole(
+  tenantId: string,
+  userId: string,
+  departmentId: string
+): Promise<MemberRole | null> {
+  const db = getDepartmentsDb();
   const [member] = await db
-    .select()
+    .select({
+      role: departmentMembers.role,
+      isActive: departmentMembers.isActive,
+    })
     .from(departmentMembers)
+    .innerJoin(
+      departments,
+      and(
+        eq(departmentMembers.departmentId, departments.id),
+        eq(departments.tenantId, tenantId)
+      )
+    )
     .where(
       and(
         eq(departmentMembers.userId, userId),
-        eq(departmentMembers.departmentId, departmentId),
-        eq(departmentMembers.isActive, true)
+        eq(departmentMembers.departmentId, departmentId)
       )
     )
     .limit(1);
 
-  return !!member;
+  if (!member || !member.isActive) {
+    return null;
+  }
+
+  return member.role as MemberRole;
 }
 
 /**
- * Get member role in department
+ * Toggle member active status.
  */
-export async function getMemberRole(userId: string, departmentId: string): Promise<string | null> {
-  const [member] = await db
-    .select({ role: departmentMembers.role })
-    .from(departmentMembers)
-    .where(
-      and(
-        eq(departmentMembers.userId, userId),
-        eq(departmentMembers.departmentId, departmentId),
-        eq(departmentMembers.isActive, true)
-      )
-    )
-    .limit(1);
-
-  return member?.role || null;
-}
-
-/**
- * Toggle member active status
- */
-export async function toggleMemberStatus(departmentId: string, userId: string) {
-  const [member] = await db
-    .select()
-    .from(departmentMembers)
-    .where(
-      and(
-        eq(departmentMembers.departmentId, departmentId),
-        eq(departmentMembers.userId, userId)
-      )
-    )
-    .limit(1);
+export async function toggleMemberStatus(
+  tenantId: string,
+  departmentId: string,
+  userId: string
+) {
+  const member = await findDepartmentMember(tenantId, departmentId, userId);
 
   if (!member) {
     throw new NotFoundError('Member not found', { departmentId, userId });
   }
 
+  const db = getDepartmentsDb();
   const [updated] = await db
     .update(departmentMembers)
     .set({ isActive: !member.isActive })
     .where(eq(departmentMembers.id, member.id))
     .returning();
+
+  await invalidateTenantDepartmentCaches(tenantId, departmentId, userId);
 
   return updated;
 }

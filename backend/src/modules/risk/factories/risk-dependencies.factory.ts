@@ -1,4 +1,5 @@
 // @ts-nocheck
+// TODO: Fix TypeScript errors - requires risk module refactoring
 /**
  * Risk Dependencies Factory
  * Factory for creating and managing external dependencies for Risk module

@@ -44,3 +44,20 @@ export interface NotificationFilter {
   limit?: number; // Pagination limit
   offset?: number; // Pagination offset
 }
+
+/**
+ * Notification Template Configuration
+ * Predefined notification template structure for in-memory templates
+ */
+export interface NotificationTemplateConfig {
+  id: string;
+  name: string;
+  type: NotificationType;
+  category: NotificationCategory;
+  priority: NotificationPriority;
+  subject: string;
+  content: string;
+  variables?: string[];
+  metadata?: Record<string, any>;
+  isActive?: boolean;
+}

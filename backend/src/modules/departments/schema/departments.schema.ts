@@ -3,7 +3,7 @@
  * Organizational structure for multi-tenant system
  */
 
-import { pgTable, text, uuid, timestamp, boolean, jsonb, unique } from 'drizzle-orm/pg-core';
+import { pgTable, text, uuid, timestamp, boolean, jsonb, unique, uniqueIndex, index } from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm';
 import { tenants } from '../../tenants/schema/tenants.schema';
 import { users } from '../../auth/schema/auth.schema';
@@ -12,21 +12,33 @@ import { users } from '../../auth/schema/auth.schema';
  * Departments Table
  * Organizational units within tenants
  */
-export const departments = pgTable('departments', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  tenantId: text('tenant_id')
-    .notNull()
-    .references(() => tenants.id, { onDelete: 'cascade' }),
-  name: text('name').notNull(),
-  slug: text('slug').notNull(),
-  description: text('description'),
-  type: text('type').notNull(), // ceo, financial, marketing, sales, security, sac, audit, documents, configurations, subscriptions
-  isActive: boolean('is_active').default(true),
-  settings: jsonb('settings').$type<Record<string, any>>().default({}),
-  metadata: jsonb('metadata').$type<Record<string, any>>().default({}),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-  updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
+export const departments = pgTable(
+  'departments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    parentId: uuid('parent_id').references(() => departments.id, { onDelete: 'set null' }),
+    name: text('name').notNull(),
+    code: text('code'),
+    slug: text('slug').notNull(),
+    description: text('description'),
+    type: text('type').notNull(), // ceo, financial, marketing, sales, security, sac, audit, documents, configurations, subscriptions
+    isActive: boolean('is_active').default(true),
+    settings: jsonb('settings').$type<Record<string, any>>().default({}),
+    metadata: jsonb('metadata').$type<Record<string, any>>().default({}),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => ({
+    tenantSlugUnique: uniqueIndex('departments_tenant_slug_unique').on(table.tenantId, table.slug),
+    tenantCodeUnique: uniqueIndex('departments_tenant_code_unique').on(table.tenantId, table.code),
+    tenantIndex: index('departments_tenant_id_idx').on(table.tenantId),
+    parentIndex: index('departments_parent_id_idx').on(table.parentId),
+    activeIndex: index('departments_is_active_idx').on(table.isActive),
+  })
+);
 
 /**
  * Department Members Table
@@ -51,6 +63,8 @@ export const departmentMembers = pgTable(
   (table) => ({
     // Unique constraint: a user can only have one role per department
     uniqueUserDepartment: unique().on(table.departmentId, table.userId),
+    departmentIndex: index('department_members_department_id_idx').on(table.departmentId),
+    userIndex: index('department_members_user_id_idx').on(table.userId),
   })
 );
 
@@ -61,6 +75,14 @@ export const departmentsRelations = relations(departments, ({ one, many }) => ({
   tenant: one(tenants, {
     fields: [departments.tenantId],
     references: [tenants.id],
+  }),
+  parent: one(departments, {
+    relationName: 'department_parent_relation',
+    fields: [departments.parentId],
+    references: [departments.id],
+  }),
+  children: many(departments, {
+    relationName: 'department_parent_relation',
   }),
   members: many(departmentMembers),
 }));

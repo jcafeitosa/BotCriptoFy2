@@ -53,7 +53,7 @@ export const invoiceRoutes = new Elysia({ prefix: '/api/v1/invoices' })
       };
     },
     {
-      beforeHandle: [requirePermission('financial', 'write')],
+      beforeHandle: [requirePermission('financial', 'write')] as any,
       body: t.Object({
         invoiceNumber: t.String(),
         type: t.Union([t.Literal('income'), t.Literal('expense')]),
@@ -83,7 +83,7 @@ export const invoiceRoutes = new Elysia({ prefix: '/api/v1/invoices' })
         paymentMethod: t.Optional(t.String()),
         paymentTerms: t.Optional(t.String()),
       }),
-    }
+    } as any
   )
 
   /**
@@ -109,11 +109,11 @@ export const invoiceRoutes = new Elysia({ prefix: '/api/v1/invoices' })
       };
     },
     {
-      beforeHandle: [requirePermission('financial', 'read')],
+      beforeHandle: [requirePermission('financial', 'read')] as any,
       params: t.Object({
         id: t.String(),
       }),
-    }
+    } as any
   )
 
   /**
@@ -152,7 +152,7 @@ export const invoiceRoutes = new Elysia({ prefix: '/api/v1/invoices' })
       };
     },
     {
-      beforeHandle: [requirePermission('financial', 'read')],
+      beforeHandle: [requirePermission('financial', 'read')] as any,
       query: t.Object({
         type: t.Optional(t.Union([t.Literal('income'), t.Literal('expense')])),
         status: t.Optional(t.String()),
@@ -163,7 +163,7 @@ export const invoiceRoutes = new Elysia({ prefix: '/api/v1/invoices' })
         page: t.Optional(t.String()),
         pageSize: t.Optional(t.String()),
       }),
-    }
+    } as any
   )
 
   /**
@@ -193,7 +193,7 @@ export const invoiceRoutes = new Elysia({ prefix: '/api/v1/invoices' })
       };
     },
     {
-      beforeHandle: [requirePermission('financial', 'write')],
+      beforeHandle: [requirePermission('financial', 'write')] as any,
       params: t.Object({
         id: t.String(),
       }),
@@ -206,7 +206,7 @@ export const invoiceRoutes = new Elysia({ prefix: '/api/v1/invoices' })
           internalNotes: t.String(),
         })
       ),
-    }
+    } as any
   )
 
   /**
@@ -232,11 +232,11 @@ export const invoiceRoutes = new Elysia({ prefix: '/api/v1/invoices' })
       };
     },
     {
-      beforeHandle: [requirePermission('financial', 'manage')],
+      beforeHandle: [requirePermission('financial', 'manage')] as any,
       params: t.Object({
         id: t.String(),
       }),
-    }
+    } as any
   )
 
   /**
@@ -266,7 +266,7 @@ export const invoiceRoutes = new Elysia({ prefix: '/api/v1/invoices' })
       };
     },
     {
-      beforeHandle: [requirePermission('financial', 'write')],
+      beforeHandle: [requirePermission('financial', 'write')] as any,
       params: t.Object({
         id: t.String(),
       }),
@@ -279,7 +279,7 @@ export const invoiceRoutes = new Elysia({ prefix: '/api/v1/invoices' })
         referenceNumber: t.Optional(t.String()),
         notes: t.Optional(t.String()),
       }),
-    }
+    } as any
   )
 
   /**
@@ -305,11 +305,11 @@ export const invoiceRoutes = new Elysia({ prefix: '/api/v1/invoices' })
       };
     },
     {
-      beforeHandle: [requirePermission('financial', 'read')],
+      beforeHandle: [requirePermission('financial', 'read')] as any,
       params: t.Object({
         id: t.String(),
       }),
-    }
+    } as any
   )
 
   /**
@@ -335,7 +335,7 @@ export const invoiceRoutes = new Elysia({ prefix: '/api/v1/invoices' })
       };
     },
     {
-      beforeHandle: [requirePermission('financial', 'write')],
+      beforeHandle: [requirePermission('financial', 'write')] as any,
       params: t.Object({
         id: t.String(),
       }),
@@ -349,7 +349,7 @@ export const invoiceRoutes = new Elysia({ prefix: '/api/v1/invoices' })
           t.Literal('cancelled'),
         ]),
       }),
-    }
+    } as any
   )
 
   /**
@@ -375,6 +375,6 @@ export const invoiceRoutes = new Elysia({ prefix: '/api/v1/invoices' })
       };
     },
     {
-      beforeHandle: [requirePermission('financial', 'read')],
-    }
+      beforeHandle: [requirePermission('financial', 'read')] as any,
+    } as any
   );

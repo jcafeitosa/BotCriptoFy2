@@ -37,6 +37,7 @@ export type AuditEventType =
   | 'financial.payment_failed'
   | 'financial.refund_issued'
   | 'financial.chargeback'
+  | 'financial.goal_created'
   // Subscription events
   | 'subscription.created'
   | 'subscription.upgraded'
@@ -52,6 +53,8 @@ export type AuditEventType =
   | 'security.rate_limit_exceeded'
   | 'security.unauthorized_access'
   | 'security.permission_denied'
+  | 'security.account_locked'
+  | 'security.account_unlocked'
   // Trading events
   | 'trading.order_created'
   | 'trading.order_executed'

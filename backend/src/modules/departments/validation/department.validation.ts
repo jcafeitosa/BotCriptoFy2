@@ -23,7 +23,7 @@ export const departmentTypeSchema = z.enum([
   'configurations',
   'subscriptions',
 ], {
-  errorMap: () => ({ message: 'Invalid department type' }),
+  message: 'Invalid department type',
 });
 
 /**
@@ -31,7 +31,7 @@ export const departmentTypeSchema = z.enum([
  * Hierarchical roles: viewer < member < manager
  */
 export const memberRoleSchema = z.enum(['viewer', 'member', 'manager'], {
-  errorMap: () => ({ message: 'Invalid member role. Must be viewer, member, or manager' }),
+  message: 'Invalid member role. Must be viewer, member, or manager',
 });
 
 /**
@@ -42,8 +42,10 @@ export const slugSchema = z
   .string()
   .min(3, 'Slug must be at least 3 characters')
   .max(50, 'Slug must not exceed 50 characters')
-  .regex(/^[a-z0-9-]+$/, 'Slug must contain only lowercase letters, numbers, and hyphens')
-  .transform((s) => s.toLowerCase().trim());
+  .transform((s) => s.toLowerCase().trim())
+  .refine((s) => /^[a-z0-9-]+$/.test(s), {
+    message: 'Slug must contain only lowercase letters, numbers, and hyphens',
+  });
 
 /**
  * UUID Validation
@@ -55,12 +57,17 @@ export const uuidSchema = z.string().uuid({ message: 'Invalid UUID format' });
  */
 export const createDepartmentSchema = z
   .object({
-    tenantId: uuidSchema,
     name: z
       .string()
       .min(3, 'Department name must be at least 3 characters')
       .max(100, 'Department name must not exceed 100 characters')
       .trim(),
+    code: z
+      .string()
+      .min(2, 'Code must be at least 2 characters')
+      .max(10, 'Code must not exceed 10 characters')
+      .regex(/^[A-Z0-9_-]+$/, 'Code must contain only uppercase letters, numbers, hyphen or underscore')
+      .optional(),
     slug: slugSchema,
     description: z
       .string()
@@ -68,8 +75,9 @@ export const createDepartmentSchema = z
       .trim()
       .optional(),
     type: departmentTypeSchema,
-    settings: z.record(z.any()).optional().default({}),
-    metadata: z.record(z.any()).optional().default({}),
+    settings: z.record(z.string(), z.any()).optional().default({}),
+    metadata: z.record(z.string(), z.any()).optional().default({}),
+    parentId: uuidSchema.optional().nullable(),
   })
   .strict(); // Disallow extra fields
 
@@ -86,14 +94,22 @@ export const updateDepartmentSchema = z
       .trim()
       .optional(),
     slug: slugSchema.optional(),
+    code: z
+      .string()
+      .min(2, 'Code must be at least 2 characters')
+      .max(10, 'Code must not exceed 10 characters')
+      .regex(/^[A-Z0-9_-]+$/, 'Code must contain only uppercase letters, numbers, hyphen or underscore')
+      .optional()
+      .nullable(),
     description: z
       .string()
       .max(500, 'Description must not exceed 500 characters')
       .trim()
       .optional(),
     isActive: z.boolean().optional(),
-    settings: z.record(z.any()).optional(),
-    metadata: z.record(z.any()).optional(),
+    settings: z.record(z.string(), z.any()).optional(),
+    metadata: z.record(z.string(), z.any()).optional(),
+    parentId: uuidSchema.optional().nullable(),
   })
   .strict();
 
@@ -102,9 +118,9 @@ export const updateDepartmentSchema = z
  */
 export const departmentFilterSchema = z
   .object({
-    tenantId: uuidSchema.optional(),
     type: departmentTypeSchema.optional(),
     isActive: z.boolean().optional(),
+    parentId: uuidSchema.optional().nullable(),
   })
   .strict();
 
@@ -329,7 +345,7 @@ export const moveDepartmentSchema = z
 export const departmentTemplateSchema = z
   .object({
     templateId: uuidSchema,
-    customizations: z.record(z.any()).optional(),
+    customizations: z.record(z.string(), z.any()).optional(),
   })
   .strict();
 
@@ -339,7 +355,7 @@ export const departmentTemplateSchema = z
 export const approvalRequestSchema = z
   .object({
     action: z.enum(['add_member', 'remove_member', 'change_role', 'update_settings', 'deactivate']),
-    actionData: z.record(z.any()),
+    actionData: z.record(z.string(), z.any()),
     reason: z.string().min(10, 'Reason must be at least 10 characters').max(500).optional(),
   })
   .strict();

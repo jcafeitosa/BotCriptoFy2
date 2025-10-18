@@ -3,21 +3,95 @@
  * Provides statistics and metrics for departments
  */
 
-import { db } from '@/db';
+import { count, and, eq, sql, desc } from 'drizzle-orm';
 import { departments, departmentMembers } from '../schema/departments.schema';
-import { eq, and, sql, count } from 'drizzle-orm';
+import {
+  getCachedDepartmentStats,
+  setCachedDepartmentStats,
+  getCachedTenantStats,
+  setCachedTenantStats,
+  getCachedMemberActivity,
+  setCachedMemberActivity,
+  getCachedUserDepartmentSummary,
+  setCachedUserDepartmentSummary,
+} from '../utils/cache.util';
+import { getDepartmentsDb } from '../test-helpers/db-access';
+import { getDepartmentById } from './department.service';
+
+interface DepartmentStatsResult {
+  department: {
+    id: string;
+    name: string;
+    slug: string;
+    code?: string | null;
+    type: string;
+    isActive: boolean;
+  };
+  metrics: {
+    totalMembers: number;
+    activeMembers: number;
+    inactiveMembers: number;
+    membersByRole: Array<{ role: string; count: number }>;
+  };
+}
+
+interface TenantStatsResult {
+  totalDepartments: number;
+  activeDepartments: number;
+  inactiveDepartments: number;
+  departmentsByType: Array<{ type: string; count: number }>;
+  totalUniqueMembers: number;
+}
+
+interface DepartmentActivityResult {
+  recentMembers: Array<{
+    userId: string;
+    role: string;
+    assignedAt: Date | null;
+  }>;
+  recentMemberCount: number;
+}
+
+interface UserDepartmentSummaryResult {
+  totalDepartments: number;
+  activeDepartments: number;
+  inactiveDepartments: number;
+  roleBreakdown: Record<string, number>;
+  departments: Array<{
+    departmentId: string;
+    departmentName: string | null;
+    departmentType: string | null;
+    role: string;
+    isActive: boolean;
+  }>;
+}
+
+function toNumber(value: unknown): number {
+  if (typeof value === 'number') return value;
+  if (typeof value === 'bigint') return Number(value);
+  return Number(value ?? 0);
+}
 
 /**
- * Get department statistics
+ * Get department statistics with caching and tenant validation
  */
-export async function getDepartmentStats(departmentId: string) {
-  // Get total members
+export async function getDepartmentStats(
+  tenantId: string,
+  departmentId: string
+): Promise<DepartmentStatsResult> {
+  const cached = await getCachedDepartmentStats<DepartmentStatsResult>(tenantId, departmentId);
+  if (cached) {
+    return cached;
+  }
+
+  const db = getDepartmentsDb();
+  const department = await getDepartmentById(tenantId, departmentId);
+
   const [memberCount] = await db
     .select({ count: count() })
     .from(departmentMembers)
     .where(eq(departmentMembers.departmentId, departmentId));
 
-  // Get active members
   const [activeMemberCount] = await db
     .select({ count: count() })
     .from(departmentMembers)
@@ -28,7 +102,6 @@ export async function getDepartmentStats(departmentId: string) {
       )
     );
 
-  // Get members by role
   const membersByRole = await db
     .select({
       role: departmentMembers.role,
@@ -38,36 +111,54 @@ export async function getDepartmentStats(departmentId: string) {
     .where(eq(departmentMembers.departmentId, departmentId))
     .groupBy(departmentMembers.role);
 
-  return {
-    totalMembers: memberCount?.count || 0,
-    activeMembers: activeMemberCount?.count || 0,
-    inactiveMembers: (memberCount?.count || 0) - (activeMemberCount?.count || 0),
-    membersByRole: membersByRole.map((r) => ({
-      role: r.role,
-      count: Number(r.count),
-    })),
+  const result: DepartmentStatsResult = {
+    department: {
+      id: department.id,
+      name: department.name,
+      slug: department.slug,
+      code: department.code,
+      type: department.type,
+      isActive: department.isActive,
+    },
+    metrics: {
+      totalMembers: toNumber(memberCount?.count),
+      activeMembers: toNumber(activeMemberCount?.count),
+      inactiveMembers:
+        toNumber(memberCount?.count) - toNumber(activeMemberCount?.count),
+      membersByRole: membersByRole.map((r) => ({
+        role: r.role,
+        count: toNumber(r.count),
+      })),
+    },
   };
+
+  await setCachedDepartmentStats(tenantId, departmentId, result);
+  return result;
 }
 
 /**
- * Get tenant-wide department statistics
+ * Tenant-wide department statistics with caching
  */
-export async function getTenantDepartmentStats(tenantId: string) {
-  // Get total departments
+export async function getTenantDepartmentStats(
+  tenantId: string
+): Promise<TenantStatsResult> {
+  const cached = await getCachedTenantStats<TenantStatsResult>(tenantId);
+  if (cached) {
+    return cached;
+  }
+
+  const db = getDepartmentsDb();
+
   const [deptCount] = await db
     .select({ count: count() })
     .from(departments)
     .where(eq(departments.tenantId, tenantId));
 
-  // Get active departments
   const [activeDeptCount] = await db
     .select({ count: count() })
     .from(departments)
-    .where(
-      and(eq(departments.tenantId, tenantId), eq(departments.isActive, true))
-    );
+    .where(and(eq(departments.tenantId, tenantId), eq(departments.isActive, true)));
 
-  // Get departments by type
   const deptsByType = await db
     .select({
       type: departments.type,
@@ -77,29 +168,43 @@ export async function getTenantDepartmentStats(tenantId: string) {
     .where(eq(departments.tenantId, tenantId))
     .groupBy(departments.type);
 
-  // Get total members across all departments
   const [totalMembers] = await db
     .select({ count: sql<number>`count(distinct ${departmentMembers.userId})` })
     .from(departmentMembers)
-    .leftJoin(departments, eq(departmentMembers.departmentId, departments.id))
+    .innerJoin(departments, eq(departmentMembers.departmentId, departments.id))
     .where(eq(departments.tenantId, tenantId));
 
-  return {
-    totalDepartments: deptCount?.count || 0,
-    activeDepartments: activeDeptCount?.count || 0,
-    inactiveDepartments: (deptCount?.count || 0) - (activeDeptCount?.count || 0),
+  const result: TenantStatsResult = {
+    totalDepartments: toNumber(deptCount?.count),
+    activeDepartments: toNumber(activeDeptCount?.count),
+    inactiveDepartments:
+      toNumber(deptCount?.count) - toNumber(activeDeptCount?.count),
     departmentsByType: deptsByType.map((d) => ({
       type: d.type,
-      count: Number(d.count),
+      count: toNumber(d.count),
     })),
-    totalUniqueMembers: Number(totalMembers?.count || 0),
+    totalUniqueMembers: toNumber(totalMembers?.count),
   };
+
+  await setCachedTenantStats(tenantId, result);
+  return result;
 }
 
 /**
- * Get department member activity summary
+ * Recent department member activity with caching
  */
-export async function getDepartmentMemberActivity(departmentId: string) {
+export async function getDepartmentMemberActivity(
+  tenantId: string,
+  departmentId: string
+): Promise<DepartmentActivityResult> {
+  const cached = await getCachedMemberActivity<DepartmentActivityResult>(tenantId, departmentId);
+  if (cached) {
+    return cached;
+  }
+
+  await getDepartmentById(tenantId, departmentId);
+  const db = getDepartmentsDb();
+
   const recentMembers = await db
     .select({
       userId: departmentMembers.userId,
@@ -108,19 +213,34 @@ export async function getDepartmentMemberActivity(departmentId: string) {
     })
     .from(departmentMembers)
     .where(eq(departmentMembers.departmentId, departmentId))
-    .orderBy(sql`${departmentMembers.assignedAt} DESC`)
+    .orderBy(desc(departmentMembers.assignedAt))
     .limit(10);
 
-  return {
+  const result: DepartmentActivityResult = {
     recentMembers,
     recentMemberCount: recentMembers.length,
   };
+
+  await setCachedMemberActivity(tenantId, departmentId, result);
+  return result;
 }
 
 /**
- * Get user department summary
+ * Summary of user departments within a tenant
  */
-export async function getUserDepartmentSummary(userId: string) {
+export async function getUserDepartmentSummary(
+  tenantId: string,
+  userId: string
+): Promise<UserDepartmentSummaryResult> {
+  const cached = await getCachedUserDepartmentSummary<UserDepartmentSummaryResult>(
+    tenantId,
+    userId
+  );
+  if (cached) {
+    return cached;
+  }
+
+  const db = getDepartmentsDb();
   const userDepts = await db
     .select({
       departmentId: departmentMembers.departmentId,
@@ -130,7 +250,10 @@ export async function getUserDepartmentSummary(userId: string) {
       isActive: departmentMembers.isActive,
     })
     .from(departmentMembers)
-    .leftJoin(departments, eq(departmentMembers.departmentId, departments.id))
+    .innerJoin(
+      departments,
+      and(eq(departmentMembers.departmentId, departments.id), eq(departments.tenantId, tenantId))
+    )
     .where(eq(departmentMembers.userId, userId));
 
   const activeCount = userDepts.filter((d) => d.isActive).length;
@@ -140,11 +263,15 @@ export async function getUserDepartmentSummary(userId: string) {
     return acc;
   }, {} as Record<string, number>);
 
-  return {
+  const result: UserDepartmentSummaryResult = {
     totalDepartments: userDepts.length,
     activeDepartments: activeCount,
     inactiveDepartments: userDepts.length - activeCount,
     roleBreakdown,
     departments: userDepts,
   };
+
+  await setCachedUserDepartmentSummary(tenantId, userId, result);
+  return result;
 }
+

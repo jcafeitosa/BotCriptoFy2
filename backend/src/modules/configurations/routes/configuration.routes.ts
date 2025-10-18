@@ -78,10 +78,11 @@ export const configurationRoutes = new Elysia({ prefix: '/api/configurations', n
   .post(
     '/',
     async ({ user, body }) => {
+      const typedBody = body as any;
       const config = await createConfiguration({
-        ...body,
-        dataType: body.dataType as ConfigDataType,
-        category: body.category as ConfigCategory,
+        ...typedBody,
+        dataType: typedBody.dataType as ConfigDataType,
+        category: typedBody.category as ConfigCategory,
         createdBy: user.id,
       });
 
@@ -116,7 +117,7 @@ export const configurationRoutes = new Elysia({ prefix: '/api/configurations', n
     '/:key',
     async ({ user, params, body }) => {
       const config = await updateConfiguration(params.key, {
-        value: body.value,
+        value: (body as any).value,
         updatedBy: user.id,
       });
 

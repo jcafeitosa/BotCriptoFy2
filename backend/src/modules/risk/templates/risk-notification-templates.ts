@@ -3,12 +3,12 @@
  * Pre-defined templates for risk-related notifications
  */
 
-import type { NotificationTemplate } from '../../notifications/types/notification.types';
+import type { NotificationTemplateConfig } from '../../notifications/types/notification.types';
 
 /**
  * Risk notification templates
  */
-export const RISK_NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
+export const RISK_NOTIFICATION_TEMPLATES: Record<string, NotificationTemplateConfig> = {
   // Critical Risk Alerts
   'risk_alert_critical': {
     id: 'risk_alert_critical',
@@ -321,6 +321,6 @@ export function getRiskAlertTemplate(severity: string, type: 'email' | 'push' | 
 /**
  * Get all risk notification templates
  */
-export function getAllRiskTemplates(): NotificationTemplate[] {
+export function getAllRiskTemplates(): NotificationTemplateConfig[] {
   return Object.values(RISK_NOTIFICATION_TEMPLATES);
 }
