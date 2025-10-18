@@ -34,7 +34,7 @@ export const devAuthRoutes = new Elysia({ prefix: '/api/dev/auth', name: 'dev-au
       const [user] = await db
         .select()
         .from(users)
-        .where(eq(users.email, body.email))
+        .where(eq(users.email, (body as any).email))
         .limit(1);
 
       if (!user) {

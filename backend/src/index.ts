@@ -39,6 +39,7 @@ import {
   authenticatedSubscriptionRoutes,
   usageSubscriptionRoutes,
   adminSubscriptionRoutes,
+  invoiceSubscriptionRoutes,
 } from './modules/subscriptions';
 import { ceoRoutes } from './modules/ceo';
 import { walletRoutes, portfolioRoutes } from './modules/banco';
@@ -165,6 +166,7 @@ const app = (new Elysia()
           { name: 'Subscriptions - Authenticated', description: 'Manage tenant subscriptions (auth required)' },
           { name: 'Subscriptions - Usage', description: 'Usage tracking and quota management (auth required)' },
           { name: 'Subscriptions - Admin', description: 'Admin subscription management (admin only)' },
+          { name: 'Subscriptions - Invoices', description: 'Invoice management and billing history (auth required)' },
 
           // Executive Dashboard
           { name: 'CEO Dashboard', description: 'Executive dashboard with aggregated metrics and KPIs (CEO only)' },
@@ -309,11 +311,13 @@ const app = (new Elysia()
   // Tax Report Routes (automated fiscal report generation)
   .use(taxReportRoutes)
 
-  // Subscription Routes (public, authenticated, usage, admin)
+  // Subscription Routes (public, authenticated, usage, admin, invoices)
+  // Note: Subscription notifications are handled via centralized /notifications endpoint
   .use(publicSubscriptionRoutes)
   .use(authenticatedSubscriptionRoutes)
   .use(usageSubscriptionRoutes)
   .use(adminSubscriptionRoutes)
+  .use(invoiceSubscriptionRoutes)
 
   // CEO Dashboard Routes (requires CEO/admin role)
   .use(ceoRoutes)

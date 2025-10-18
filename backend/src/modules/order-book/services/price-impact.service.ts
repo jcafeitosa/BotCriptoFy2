@@ -1,780 +1,307 @@
 /**
  * Price Impact Service
- * Advanced slippage estimation and liquidity cost analysis
- *
+ * Advanced price impact analysis and slippage estimation
+ * 
  * Features:
- * - Slippage estimation for market orders
- * - Price impact calculation (temporary + permanent)
- * - Optimal execution analysis (VWAP, TWAP)
- * - Liquidity cost modeling
- * - Trade splitting recommendations
- * - Market depth curves
- * - Execution quality metrics
- *
- * Models:
- * - Linear impact model
- * - Square-root impact model (Almgren-Chriss)
- * - Permanent vs temporary impact decomposition
- * - Cost of immediacy (spread + impact)
+ * - Multi-tier price impact calculation
+ * - Slippage estimation
+ * - Liquidity score calculation
+ * - Execution cost analysis
  */
 
 import { db } from '@/db';
-import { eq, and, desc, gte, lte } from 'drizzle-orm';
-import {
-  orderBookSnapshots,
-  priceImpactEstimates,
-} from '../schema/order-book.schema';
+import { eq, and, desc, gte, lte, sql } from 'drizzle-orm';
+import { priceImpactEstimates, liquidityScores, orderBookSnapshots } from '../schema/order-book.schema';
 import { OrderBookSnapshotService } from './order-book-snapshot.service';
-import { OrderBookAnalyticsService } from './order-book-analytics.service';
 import logger from '@/utils/logger';
 import { BadRequestError } from '@/utils/errors';
-import type { OrderBookSnapshot, OrderBookLevel } from '../types/order-book.types';
-
-/**
- * Price Impact Estimate
- */
-export interface PriceImpactEstimate {
-  exchangeId: string;
-  symbol: string;
-  timestamp: Date;
-
-  // Order details
-  side: 'buy' | 'sell';
-  orderSize: number; // In base currency
-  orderSizeUSD: number;
-
-  // Price impact
-  impactPercent: number; // Total price impact %
-  impactBps: number; // Impact in basis points
-  slippageUSD: number; // Dollar slippage
-
-  // Execution prices
-  bestPrice: number; // Best available price
-  averagePrice: number; // VWAP execution price
-  worstPrice: number; // Last fill price
-
-  // Impact decomposition
-  temporaryImpact: number; // Reverses after trade
-  permanentImpact: number; // Persists in market
-  spreadCost: number; // Cost of crossing spread
-
-  // Liquidity analysis
-  liquidityConsumed: number; // % of available liquidity
-  levelsConsumed: number; // Number of price levels needed
-  executionPath: Array<{ price: number; size: number; cumulative: number }>;
-}
-
-/**
- * Slippage Analysis
- */
-export interface SlippageAnalysis {
-  exchangeId: string;
-  symbol: string;
-  timestamp: Date;
-
-  side: 'buy' | 'sell';
-  orderSize: number;
-
-  // Slippage scenarios
-  bestCase: PriceImpactEstimate; // Current liquidity
-  worstCase: PriceImpactEstimate; // Stressed liquidity (-50%)
-  expected: PriceImpactEstimate; // Probabilistic estimate
-
-  // Risk metrics
-  slippageRisk: 'low' | 'medium' | 'high' | 'extreme';
-  recommendedMaxSize: number;
-  suggestedSplits: number; // Recommended order splits
-}
-
-/**
- * Optimal Execution Strategy
- */
-export interface OptimalExecutionStrategy {
-  exchangeId: string;
-  symbol: string;
-  timestamp: Date;
-
-  // Target
-  targetSize: number;
-  targetSide: 'buy' | 'sell';
-
-  // Strategy
-  strategy: 'market' | 'vwap' | 'twap' | 'pov' | 'adaptive';
-  splitCount: number;
-  orderSizePerSplit: number;
-  timeBetweenOrders: number; // seconds
-
-  // Expected costs
-  estimatedImpact: number; // %
-  estimatedSlippage: number; // USD
-  estimatedDuration: number; // seconds
-
-  // Comparison
-  marketOrderCost: number; // Immediate execution cost
-  optimalCost: number; // Strategy cost
-  savings: number; // USD saved vs market order
-  savingsPercent: number; // % saved
-}
-
-/**
- * Market Depth Curve
- */
-export interface MarketDepthCurve {
-  exchangeId: string;
-  symbol: string;
-  timestamp: Date;
-
-  side: 'buy' | 'sell';
-
-  // Curve points (size -> price impact)
-  curve: Array<{
-    size: number;
-    sizeUSD: number;
-    impactPercent: number;
-    averagePrice: number;
-    marginalCost: number; // Cost of next unit
-  }>;
-
-  // Key metrics
-  liquidityScore: number; // 0-100
-  depthQuality: 'excellent' | 'good' | 'fair' | 'poor';
-  elasticity: number; // How responsive price is to volume
-}
-
-/**
- * Execution Quality Metrics
- */
-export interface ExecutionQualityMetrics {
-  exchangeId: string;
-  symbol: string;
-  timestamp: Date;
-
-  // Execution details
-  executedPrice: number;
-  executedSize: number;
-  executionTime: Date;
-
-  // Benchmarks
-  arrivalPrice: number; // Price when order was placed
-  vwapPrice: number; // VWAP during execution
-  twapPrice: number; // TWAP during execution
-
-  // Quality scores
-  priceImprovement: number; // vs arrival price (%)
-  implementationShortfall: number; // Total cost vs benchmark
-  slippageCost: number; // Actual slippage
-  opportunityCost: number; // Cost of not executing immediately
-
-  // Rating
-  executionQuality: 'excellent' | 'good' | 'fair' | 'poor';
-}
+import type {
+  OrderBookSnapshot,
+  PriceImpactEstimate,
+  LiquidityScore,
+} from '../types/order-book.types';
 
 export class PriceImpactService {
   /**
-   * Estimate price impact for a market order
+   * Estimate price impact for different order sizes
    */
-  static async estimatePriceImpact(
-    exchangeId: string,
-    symbol: string,
+  static estimatePriceImpact(
+    snapshot: OrderBookSnapshot,
     side: 'buy' | 'sell',
-    orderSize: number
-  ): Promise<PriceImpactEstimate> {
-    try {
-      const snapshot = await OrderBookSnapshotService.getLatestSnapshot(exchangeId, symbol);
+    size: number
+  ): PriceImpactEstimate {
+    const levels = side === 'buy' ? snapshot.asks : snapshot.bids;
+    const midPrice = snapshot.midPrice || ((snapshot.bestBid || 0) + (snapshot.bestAsk || 0)) / 2;
+    
+    // Calculate impact for different size tiers
+    const sizeTiers = [1000, 5000, 10000, 50000, 100000, 500000, 1000000];
+    const impacts: { [key: string]: number } = {};
+    const slippages: { [key: string]: number } = {};
 
-      if (!snapshot) {
-        throw new BadRequestError('No order book data available');
-      }
+    sizeTiers.forEach(tierSize => {
+      const { impact, slippage } = this.calculateImpactForSize(levels, midPrice, tierSize, side);
+      impacts[`size${tierSize}`] = impact;
+      slippages[`slippage${tierSize}`] = slippage;
+    });
 
-      // Select appropriate side of book
-      const levels = side === 'buy' ? snapshot.asks : snapshot.bids;
-      const bestAsk = typeof snapshot.bestAsk === 'string'
-        ? parseFloat(snapshot.bestAsk || '0')
-        : (snapshot.bestAsk || 0);
-      const bestBid = typeof snapshot.bestBid === 'string'
-        ? parseFloat(snapshot.bestBid || '0')
-        : (snapshot.bestBid || 0);
-      const bestPrice = side === 'buy' ? bestAsk : bestBid;
-
-      if (levels.length === 0 || bestPrice === 0) {
-        throw new BadRequestError('Insufficient liquidity');
-      }
-
-      // Walk through order book to fill order
-      let remainingSize = orderSize;
-      let totalCost = 0;
-      let levelsConsumed = 0;
-      const executionPath: Array<{ price: number; size: number; cumulative: number }> = [];
-
-      for (const level of levels) {
-        if (remainingSize <= 0) break;
-
-        const availableSize = level.amount;
-        const fillSize = Math.min(remainingSize, availableSize);
-
-        totalCost += level.price * fillSize;
-        remainingSize -= fillSize;
-        levelsConsumed++;
-
-        executionPath.push({
-          price: level.price,
-          size: fillSize,
-          cumulative: orderSize - remainingSize,
-        });
-      }
-
-      if (remainingSize > 0) {
-        throw new BadRequestError(
-          `Insufficient liquidity. Can only fill ${orderSize - remainingSize} of ${orderSize}`
-        );
-      }
-
-      // Calculate metrics
-      const averagePrice = totalCost / orderSize;
-      const worstPrice = executionPath[executionPath.length - 1].price;
-      const orderSizeUSD = totalCost;
-
-      // Impact calculation
-      const impactPercent = Math.abs(((averagePrice - bestPrice) / bestPrice) * 100);
-      const impactBps = impactPercent * 100;
-      const slippageUSD = Math.abs(totalCost - (bestPrice * orderSize));
-
-      // Impact decomposition (Almgren-Chriss model)
-      const { temporaryImpact, permanentImpact } = this.decomposeImpact(
-        impactPercent,
-        orderSize,
-        snapshot
-      );
-
-      // Spread cost
-      const midPrice = snapshot.midPrice || ((snapshot.bestBid || 0) + (snapshot.bestAsk || 0)) / 2;
-      const spreadCost = Math.abs(((bestPrice - midPrice) / midPrice) * 100);
-
-      // Liquidity consumed
-      const totalLiquidity = levels.reduce((sum, l) => sum + l.amount, 0);
-      const liquidityConsumed = (orderSize / totalLiquidity) * 100;
-
-      const result: PriceImpactEstimate = {
-        exchangeId,
-        symbol,
-        timestamp: snapshot.timestamp,
-        side,
-        orderSize,
-        orderSizeUSD,
-        impactPercent,
-        impactBps,
-        slippageUSD,
-        bestPrice,
-        averagePrice,
-        worstPrice,
-        temporaryImpact,
-        permanentImpact,
-        spreadCost,
-        liquidityConsumed,
-        levelsConsumed,
-        executionPath,
-      };
-
-      logger.debug('Estimated price impact', {
-        exchangeId,
-        symbol,
-        side,
-        orderSize,
-        impactPercent: impactPercent.toFixed(3),
-      });
-
-      return result;
-    } catch (error) {
-      logger.error('Failed to estimate price impact', {
-        error: error instanceof Error ? error.message : String(error),
-      });
-      throw error;
-    }
-  }
-
-  /**
-   * Decompose impact into temporary and permanent components
-   * Based on Almgren-Chriss model
-   */
-  private static decomposeImpact(
-    totalImpact: number,
-    orderSize: number,
-    snapshot: OrderBookSnapshot
-  ): { temporaryImpact: number; permanentImpact: number } {
-    // Square-root law: impact ~ sqrt(orderSize / ADV)
-    // Temporary impact: ~70% of total (reverses quickly)
-    // Permanent impact: ~30% of total (market adjustment)
-
-    const totalVolume = snapshot.bids.reduce((sum, b) => sum + b.amount, 0) +
-                       snapshot.asks.reduce((sum, a) => sum + a.amount, 0);
-
-    const volumeRatio = orderSize / totalVolume;
-
-    // Larger orders have more permanent impact
-    const permanentRatio = Math.min(0.5, 0.2 + volumeRatio * 0.5);
-    const temporaryRatio = 1 - permanentRatio;
+    // Calculate liquidity score
+    const liquidityScore = this.calculateLiquidityScore(snapshot);
 
     return {
-      temporaryImpact: totalImpact * temporaryRatio,
-      permanentImpact: totalImpact * permanentRatio,
+      exchangeId: snapshot.exchangeId,
+      symbol: snapshot.symbol,
+      calculatedAt: new Date(),
+      impact1k: impacts.size1000,
+      impact5k: impacts.size5000,
+      impact10k: impacts.size10000,
+      impact50k: impacts.size50000,
+      impact100k: impacts.size100000,
+      impact500k: impacts.size500000,
+      impact1m: impacts.size1000000,
+      slippage1k: slippages.slippage1000,
+      slippage10k: slippages.slippage10000,
+      slippage100k: slippages.slippage100000,
+      liquidityScore: liquidityScore.score,
     };
   }
 
   /**
-   * Analyze slippage scenarios
+   * Calculate impact for specific order size
    */
-  static async analyzeSlippage(
-    exchangeId: string,
-    symbol: string,
-    side: 'buy' | 'sell',
-    orderSize: number
-  ): Promise<SlippageAnalysis> {
-    try {
-      // Best case: current liquidity
-      const bestCase = await this.estimatePriceImpact(exchangeId, symbol, side, orderSize);
+  private static calculateImpactForSize(
+    levels: any[],
+    midPrice: number,
+    orderSize: number,
+    side: 'buy' | 'sell'
+  ): { impact: number; slippage: number } {
+    let remainingSize = orderSize;
+    let totalCost = 0;
+    let averagePrice = 0;
 
-      // Expected case: 80% of current liquidity (typical)
-      const expectedSize = orderSize * 0.8;
-      const expected = await this.estimatePriceImpact(exchangeId, symbol, side, expectedSize);
+    for (const level of levels) {
+      if (remainingSize <= 0) break;
 
-      // Worst case: 50% of current liquidity (stressed)
-      const worstCaseSize = orderSize * 0.5;
-      let worstCase: PriceImpactEstimate;
-      try {
-        worstCase = await this.estimatePriceImpact(exchangeId, symbol, side, worstCaseSize);
-      } catch (error) {
-        // If even 50% fails, use best case with doubled impact
-        worstCase = {
-          ...bestCase,
-          impactPercent: bestCase.impactPercent * 2,
-          impactBps: bestCase.impactBps * 2,
-          slippageUSD: bestCase.slippageUSD * 2,
-        };
-      }
-
-      // Risk assessment
-      let slippageRisk: 'low' | 'medium' | 'high' | 'extreme';
-      if (bestCase.impactPercent < 0.1) slippageRisk = 'low';
-      else if (bestCase.impactPercent < 0.5) slippageRisk = 'medium';
-      else if (bestCase.impactPercent < 1.0) slippageRisk = 'high';
-      else slippageRisk = 'extreme';
-
-      // Recommended max size (impact < 0.5%)
-      const recommendedMaxSize = orderSize * (0.5 / Math.max(0.1, bestCase.impactPercent));
-
-      // Suggested splits (to keep impact < 0.25% per order)
-      const suggestedSplits = Math.ceil(bestCase.impactPercent / 0.25);
-
-      const result: SlippageAnalysis = {
-        exchangeId,
-        symbol,
-        timestamp: bestCase.timestamp,
-        side,
-        orderSize,
-        bestCase,
-        worstCase,
-        expected,
-        slippageRisk,
-        recommendedMaxSize,
-        suggestedSplits: Math.max(1, suggestedSplits),
-      };
-
-      logger.info('Analyzed slippage scenarios', {
-        exchangeId,
-        symbol,
-        slippageRisk,
-        suggestedSplits,
-      });
-
-      return result;
-    } catch (error) {
-      logger.error('Failed to analyze slippage', {
-        error: error instanceof Error ? error.message : String(error),
-      });
-      throw error;
+      const levelSize = Math.min(remainingSize, level.amount);
+      const levelCost = levelSize * level.price;
+      
+      totalCost += levelCost;
+      remainingSize -= levelSize;
     }
+
+    if (remainingSize > 0) {
+      // Not enough liquidity - estimate worst case
+      const lastLevel = levels[levels.length - 1];
+      const worstCasePrice = lastLevel.price * 1.1; // 10% worse than last level
+      totalCost += remainingSize * worstCasePrice;
+    }
+
+    averagePrice = totalCost / orderSize;
+    const slippage = Math.abs(averagePrice - midPrice);
+    const impact = (slippage / midPrice) * 100;
+
+    return { impact, slippage };
   }
 
   /**
-   * Calculate optimal execution strategy
+   * Calculate comprehensive liquidity score
    */
-  static async calculateOptimalExecution(
-    exchangeId: string,
-    symbol: string,
-    side: 'buy' | 'sell',
-    targetSize: number,
-    maxImpactPercent: number = 0.25
-  ): Promise<OptimalExecutionStrategy> {
-    try {
-      // Get market order cost (baseline)
-      const marketOrder = await this.estimatePriceImpact(exchangeId, symbol, side, targetSize);
+  static calculateLiquidityScore(snapshot: OrderBookSnapshot): LiquidityScore {
+    const depth = this.analyzeDepth(snapshot);
+    const spread = this.analyzeSpread(snapshot);
+    const volume = this.analyzeVolume(snapshot);
+    const stability = this.analyzeStability(snapshot);
 
-      // Calculate optimal split size
-      const splitCount = Math.ceil(marketOrder.impactPercent / maxImpactPercent);
-      const orderSizePerSplit = targetSize / splitCount;
+    // Component scores (0-100)
+    const depthScore = this.scoreDepth(depth);
+    const spreadScore = this.scoreSpread(spread);
+    const volumeScore = this.scoreVolume(volume);
+    const stabilityScore = this.scoreStability(stability);
 
-      // Estimate cost per split
-      const splitImpact = await this.estimatePriceImpact(
-        exchangeId,
-        symbol,
-        side,
-        orderSizePerSplit
-      );
+    // Overall score (weighted average)
+    const score = (
+      depthScore * 0.3 +
+      spreadScore * 0.3 +
+      volumeScore * 0.2 +
+      stabilityScore * 0.2
+    );
 
-      // Time between orders (to allow market to absorb)
-      // Rule of thumb: wait for ~10% of daily volume to trade
-      const timeBetweenOrders = Math.max(30, splitCount * 10); // seconds
+    // Determine regime
+    let regime: 'abundant' | 'normal' | 'scarce' | 'crisis';
+    if (score >= 80) regime = 'abundant';
+    else if (score >= 60) regime = 'normal';
+    else if (score >= 40) regime = 'scarce';
+    else regime = 'crisis';
 
-      // Total execution time
-      const estimatedDuration = timeBetweenOrders * (splitCount - 1);
-
-      // Optimal strategy cost
-      const optimalCost = splitImpact.slippageUSD * splitCount;
-
-      // Savings vs market order
-      const savings = marketOrder.slippageUSD - optimalCost;
-      const savingsPercent = (savings / marketOrder.slippageUSD) * 100;
-
-      // Determine strategy type
-      let strategy: 'market' | 'vwap' | 'twap' | 'pov' | 'adaptive';
-      if (splitCount === 1) {
-        strategy = 'market'; // Small order, execute immediately
-      } else if (splitCount <= 5) {
-        strategy = 'twap'; // Time-weighted
-      } else if (marketOrder.liquidityConsumed > 20) {
-        strategy = 'adaptive'; // Large order, needs smart execution
-      } else {
-        strategy = 'vwap'; // Volume-weighted
-      }
-
-      const result: OptimalExecutionStrategy = {
-        exchangeId,
-        symbol,
-        timestamp: marketOrder.timestamp,
-        targetSize,
-        targetSide: side,
-        strategy,
-        splitCount,
-        orderSizePerSplit,
-        timeBetweenOrders,
-        estimatedImpact: splitImpact.impactPercent,
-        estimatedSlippage: optimalCost,
-        estimatedDuration,
-        marketOrderCost: marketOrder.slippageUSD,
-        optimalCost,
-        savings: Math.max(0, savings),
-        savingsPercent: Math.max(0, savingsPercent),
-      };
-
-      logger.info('Calculated optimal execution strategy', {
-        exchangeId,
-        symbol,
-        strategy,
-        splitCount,
-        savings: savings.toFixed(2),
-      });
-
-      return result;
-    } catch (error) {
-      logger.error('Failed to calculate optimal execution', {
-        error: error instanceof Error ? error.message : String(error),
-      });
-      throw error;
-    }
+    return {
+      exchangeId: snapshot.exchangeId,
+      symbol: snapshot.symbol,
+      timestamp: snapshot.timestamp,
+      score,
+      depthScore,
+      spreadScore,
+      volumeScore,
+      stabilityScore,
+      regime,
+      bidDepth: depth.bidDepth50,
+      askDepth: depth.askDepth50,
+      spread: spread.absolute,
+    };
   }
 
   /**
-   * Generate market depth curve
+   * Analyze order book depth
    */
-  static async generateDepthCurve(
-    exchangeId: string,
-    symbol: string,
-    side: 'buy' | 'sell',
-    maxSizeMultiplier: number = 10
-  ): Promise<MarketDepthCurve> {
-    try {
-      const snapshot = await OrderBookSnapshotService.getLatestSnapshot(exchangeId, symbol);
+  private static analyzeDepth(snapshot: OrderBookSnapshot): {
+    bidDepth10: number;
+    askDepth10: number;
+    bidDepth50: number;
+    askDepth50: number;
+  } {
+    const bidDepth10 = this.calculateDepth(snapshot.bids.slice(0, 10));
+    const askDepth10 = this.calculateDepth(snapshot.asks.slice(0, 10));
+    const bidDepth50 = this.calculateDepth(snapshot.bids.slice(0, 50));
+    const askDepth50 = this.calculateDepth(snapshot.asks.slice(0, 50));
 
-      if (!snapshot) {
-        throw new BadRequestError('No order book data available');
-      }
-
-      const levels = side === 'buy' ? snapshot.asks : snapshot.bids;
-      const totalLiquidity = levels.reduce((sum, l) => sum + l.amount, 0);
-
-      // Calculate average order size
-      const avgOrderSize = totalLiquidity / levels.length;
-      const maxSize = avgOrderSize * maxSizeMultiplier;
-
-      // Generate curve points
-      const curve: MarketDepthCurve['curve'] = [];
-      const steps = 20;
-
-      for (let i = 1; i <= steps; i++) {
-        const size = (maxSize / steps) * i;
-
-        try {
-          const impact = await this.estimatePriceImpact(exchangeId, symbol, side, size);
-
-          curve.push({
-            size,
-            sizeUSD: impact.orderSizeUSD,
-            impactPercent: impact.impactPercent,
-            averagePrice: impact.averagePrice,
-            marginalCost: i > 1
-              ? impact.impactPercent - curve[i - 2].impactPercent
-              : impact.impactPercent,
-          });
-        } catch (error) {
-          // Stop if we hit liquidity limit
-          break;
-        }
-      }
-
-      // Calculate metrics
-      const liquidityScore = Math.min(100, (totalLiquidity / avgOrderSize) * 10);
-
-      let depthQuality: 'excellent' | 'good' | 'fair' | 'poor';
-      if (liquidityScore >= 80) depthQuality = 'excellent';
-      else if (liquidityScore >= 60) depthQuality = 'good';
-      else if (liquidityScore >= 40) depthQuality = 'fair';
-      else depthQuality = 'poor';
-
-      // Elasticity: how much impact changes per unit size
-      const elasticity = curve.length > 1
-        ? (curve[curve.length - 1].impactPercent - curve[0].impactPercent) /
-          (curve[curve.length - 1].size - curve[0].size)
-        : 0;
-
-      const result: MarketDepthCurve = {
-        exchangeId,
-        symbol,
-        timestamp: snapshot.timestamp,
-        side,
-        curve,
-        liquidityScore,
-        depthQuality,
-        elasticity,
-      };
-
-      logger.debug('Generated market depth curve', {
-        exchangeId,
-        symbol,
-        points: curve.length,
-        depthQuality,
-      });
-
-      return result;
-    } catch (error) {
-      logger.error('Failed to generate depth curve', {
-        error: error instanceof Error ? error.message : String(error),
-      });
-      throw error;
-    }
+    return { bidDepth10, askDepth10, bidDepth50, askDepth50 };
   }
 
   /**
-   * Measure execution quality
+   * Analyze spread metrics
    */
-  static async measureExecutionQuality(
-    exchangeId: string,
-    symbol: string,
-    executedPrice: number,
-    executedSize: number,
-    executionTime: Date,
-    arrivalTime: Date
-  ): Promise<ExecutionQualityMetrics> {
-    try {
-      // Get snapshot at arrival time
-      const arrivalSnapshots = await db
-        .select()
-        .from(orderBookSnapshots)
-        .where(
-          and(
-            eq(orderBookSnapshots.exchangeId, exchangeId),
-            eq(orderBookSnapshots.symbol, symbol),
-            gte(orderBookSnapshots.timestamp, arrivalTime)
-          )
-        )
-        .orderBy(orderBookSnapshots.timestamp)
-        .limit(1);
+  private static analyzeSpread(snapshot: OrderBookSnapshot): {
+    absolute: number;
+    percent: number;
+    bps: number;
+  } {
+    const bestBid = snapshot.bestBid || snapshot.bids[0]?.price || 0;
+    const bestAsk = snapshot.bestAsk || snapshot.asks[0]?.price || 0;
+    const absolute = bestAsk - bestBid;
+    const midPrice = (bestBid + bestAsk) / 2;
+    const percent = midPrice > 0 ? (absolute / midPrice) * 100 : 0;
+    const bps = percent * 100;
 
-      if (arrivalSnapshots.length === 0) {
-        throw new BadRequestError('No data at arrival time');
-      }
-
-      const arrivalSnapshot = arrivalSnapshots[0];
-      const arrivalPrice = parseFloat(arrivalSnapshot.midPrice || '0');
-
-      // Get snapshots during execution window
-      const executionSnapshots = await db
-        .select()
-        .from(orderBookSnapshots)
-        .where(
-          and(
-            eq(orderBookSnapshots.exchangeId, exchangeId),
-            eq(orderBookSnapshots.symbol, symbol),
-            gte(orderBookSnapshots.timestamp, arrivalTime),
-            lte(orderBookSnapshots.timestamp, executionTime)
-          )
-        )
-        .orderBy(orderBookSnapshots.timestamp);
-
-      // Calculate VWAP and TWAP
-      let vwapNumerator = 0;
-      let vwapDenominator = 0;
-      let twapSum = 0;
-
-      executionSnapshots.forEach(snapshot => {
-        const price = parseFloat(snapshot.midPrice || '0');
-        const volume = parseFloat(snapshot.bidDepth10 || '0') +
-                      parseFloat(snapshot.askDepth10 || '0');
-
-        vwapNumerator += price * volume;
-        vwapDenominator += volume;
-        twapSum += price;
-      });
-
-      const vwapPrice = vwapDenominator > 0
-        ? vwapNumerator / vwapDenominator
-        : arrivalPrice;
-
-      const twapPrice = executionSnapshots.length > 0
-        ? twapSum / executionSnapshots.length
-        : arrivalPrice;
-
-      // Calculate metrics
-      const priceImprovement = ((executedPrice - arrivalPrice) / arrivalPrice) * 100;
-
-      // Implementation shortfall: total cost vs arrival price
-      const implementationShortfall = Math.abs(
-        (executedPrice - arrivalPrice) * executedSize
-      );
-
-      // Slippage cost
-      const slippageCost = Math.abs(executedPrice - vwapPrice) * executedSize;
-
-      // Opportunity cost (if we had executed at arrival)
-      const opportunityCost = Math.abs(executedPrice - arrivalPrice) * executedSize;
-
-      // Quality rating
-      let executionQuality: 'excellent' | 'good' | 'fair' | 'poor';
-      const impactPct = Math.abs(priceImprovement);
-
-      if (impactPct < 0.1) executionQuality = 'excellent';
-      else if (impactPct < 0.3) executionQuality = 'good';
-      else if (impactPct < 0.6) executionQuality = 'fair';
-      else executionQuality = 'poor';
-
-      const result: ExecutionQualityMetrics = {
-        exchangeId,
-        symbol,
-        timestamp: executionTime,
-        executedPrice,
-        executedSize,
-        executionTime,
-        arrivalPrice,
-        vwapPrice,
-        twapPrice,
-        priceImprovement,
-        implementationShortfall,
-        slippageCost,
-        opportunityCost,
-        executionQuality,
-      };
-
-      logger.info('Measured execution quality', {
-        exchangeId,
-        symbol,
-        executionQuality,
-        priceImprovement: priceImprovement.toFixed(3),
-      });
-
-      return result;
-    } catch (error) {
-      logger.error('Failed to measure execution quality', {
-        error: error instanceof Error ? error.message : String(error),
-      });
-      throw error;
-    }
+    return { absolute, percent, bps };
   }
 
   /**
-   * Store price impact estimate in database
-   * Calculates impact for all standard order size tiers
+   * Analyze volume characteristics
    */
-  static async storePriceImpactEstimate(
-    estimate: PriceImpactEstimate
-  ): Promise<void> {
+  private static analyzeVolume(snapshot: OrderBookSnapshot): {
+    totalVolume: number;
+    averageSize: number;
+    volumeConcentration: number;
+  } {
+    const allLevels = [...snapshot.bids, ...snapshot.asks];
+    const totalVolume = allLevels.reduce((sum, level) => sum + level.amount, 0);
+    const averageSize = allLevels.length > 0 ? totalVolume / allLevels.length : 0;
+
+    // Calculate volume concentration (Gini coefficient)
+    const sortedAmounts = allLevels.map(l => l.amount).sort((a, b) => a - b);
+    const n = sortedAmounts.length;
+    let sumOfDifferences = 0;
+    
+    for (let i = 0; i < n; i++) {
+      sumOfDifferences += (2 * (i + 1) - n - 1) * sortedAmounts[i];
+    }
+    
+    const volumeConcentration = n > 0 && totalVolume > 0 
+      ? sumOfDifferences / (n * totalVolume) 
+      : 0;
+
+    return { totalVolume, averageSize, volumeConcentration };
+  }
+
+  /**
+   * Analyze stability (bid-ask balance)
+   */
+  private static analyzeStability(snapshot: OrderBookSnapshot): {
+    imbalance: number;
+    depthRatio: number;
+    levelCount: number;
+  } {
+    const bidDepth = this.calculateDepth(snapshot.bids.slice(0, 10));
+    const askDepth = this.calculateDepth(snapshot.asks.slice(0, 10));
+    const totalDepth = bidDepth + askDepth;
+    
+    const imbalance = totalDepth > 0 ? (bidDepth - askDepth) / totalDepth : 0;
+    const depthRatio = askDepth > 0 ? bidDepth / askDepth : 1;
+    const levelCount = snapshot.bids.length + snapshot.asks.length;
+
+    return { imbalance, depthRatio, levelCount };
+  }
+
+  /**
+   * Calculate depth (USD value) for levels
+   */
+  private static calculateDepth(levels: any[]): number {
+    return levels.reduce((sum, level) => sum + (level.price * level.amount), 0);
+  }
+
+  /**
+   * Score depth component (0-100)
+   */
+  private static scoreDepth(depth: any): number {
+    const totalDepth = depth.bidDepth50 + depth.askDepth50;
+    // Normalize: $1M = 100 score
+    return Math.min(100, (totalDepth / 1000000) * 100);
+  }
+
+  /**
+   * Score spread component (0-100)
+   */
+  private static scoreSpread(spread: any): number {
+    // Tighter spread = higher score
+    // 0.01% = 100, 1% = 0
+    return Math.max(0, 100 - spread.percent * 100);
+  }
+
+  /**
+   * Score volume component (0-100)
+   */
+  private static scoreVolume(volume: any): number {
+    // Higher volume = higher score
+    // Normalize to 100 BTC
+    return Math.min(100, (volume.totalVolume / 100) * 100);
+  }
+
+  /**
+   * Score stability component (0-100)
+   */
+  private static scoreStability(stability: any): number {
+    // More balanced = higher score
+    const imbalancePenalty = Math.abs(stability.imbalance) * 200;
+    const ratioPenalty = Math.abs(1 - stability.depthRatio) * 50;
+    const levelBonus = Math.min(20, stability.levelCount / 5);
+    
+    return Math.max(0, 100 - imbalancePenalty - ratioPenalty + levelBonus);
+  }
+
+  /**
+   * Store price impact estimate
+   */
+  static async storePriceImpactEstimate(estimate: PriceImpactEstimate): Promise<void> {
     try {
-      // Calculate impacts for all size tiers
-      const sizeTiers = [1000, 5000, 10000, 50000, 100000, 500000, 1000000]; // USD
-      const impacts: Record<string, string> = {};
-      const slippages: Record<string, string> = {};
-
-      // Get order book snapshot for calculations
-      const snapshot = await OrderBookSnapshotService.getLatestSnapshot(
-        estimate.exchangeId,
-        estimate.symbol
-      );
-
-      if (!snapshot) {
-        throw new BadRequestError('No order book data available');
-      }
-
-      // Calculate impact for each tier
-      for (const sizeUSD of sizeTiers) {
-        try {
-          // Convert USD to base currency (approximate using current price)
-          const baseSize = sizeUSD / estimate.bestPrice;
-
-          const tierEstimate = await this.estimatePriceImpact(
-            estimate.exchangeId,
-            estimate.symbol,
-            estimate.side,
-            baseSize
-          );
-
-          // Map to schema field names
-          const tierKey = sizeUSD >= 1000000 ? '1m' : `${sizeUSD / 1000}k`;
-          impacts[`size${tierKey}`] = tierEstimate.impactPercent.toFixed(4);
-
-          // Store slippage for 1k, 10k, 100k tiers
-          if ([1000, 10000, 100000].includes(sizeUSD)) {
-            slippages[`slippage${tierKey}`] = tierEstimate.slippageUSD.toFixed(8);
-          }
-        } catch (error) {
-          // If tier size exceeds liquidity, use null
-          const tierKey = sizeUSD >= 1000000 ? '1m' : `${sizeUSD / 1000}k`;
-          impacts[`size${tierKey}`] = '0';
-          if ([1000, 10000, 100000].includes(sizeUSD)) {
-            slippages[`slippage${tierKey}`] = '0';
-          }
-        }
-      }
-
-      // Store in database
       await db.insert(priceImpactEstimates).values({
         exchangeId: estimate.exchangeId,
         symbol: estimate.symbol,
-        calculatedAt: estimate.timestamp,
-        size1k: impacts.size1k || '0',
-        size5k: impacts.size5k || '0',
-        size10k: impacts.size10k || '0',
-        size50k: impacts.size50k || '0',
-        size100k: impacts.size100k || '0',
-        size500k: impacts.size500k || '0',
-        size1m: impacts.size1m || '0',
-        slippage1k: slippages.slippage1k || '0',
-        slippage10k: slippages.slippage10k || '0',
-        slippage100k: slippages.slippage100k || '0',
-        liquidityScore: estimate.liquidityConsumed.toFixed(4),
+        calculatedAt: estimate.calculatedAt,
+        size1k: estimate.impact1k?.toString(),
+        size5k: estimate.impact5k?.toString(),
+        size10k: estimate.impact10k?.toString(),
+        size50k: estimate.impact50k?.toString(),
+        size100k: estimate.impact100k?.toString(),
+        size500k: estimate.impact500k?.toString(),
+        size1m: estimate.impact1m?.toString(),
+        slippage1k: estimate.slippage1k?.toString(),
+        slippage10k: estimate.slippage10k?.toString(),
+        slippage100k: estimate.slippage100k?.toString(),
+        liquidityScore: estimate.liquidityScore?.toString(),
       });
 
-      logger.info('Stored price impact estimate', {
+      logger.debug('Stored price impact estimate', {
         exchangeId: estimate.exchangeId,
         symbol: estimate.symbol,
-        tiers: Object.keys(impacts).length,
+        liquidityScore: estimate.liquidityScore?.toFixed(2),
       });
     } catch (error) {
       logger.error('Failed to store price impact estimate', {
@@ -785,38 +312,33 @@ export class PriceImpactService {
   }
 
   /**
-   * Get historical impact estimates
+   * Store liquidity score
    */
-  static async getHistoricalImpact(
-    exchangeId: string,
-    symbol: string,
-    orderSize: number,
-    lookbackHours: number = 24
-  ): Promise<Array<typeof priceImpactEstimates.$inferSelect>> {
+  static async storeLiquidityScore(score: LiquidityScore): Promise<void> {
     try {
-      const startTime = new Date(Date.now() - lookbackHours * 60 * 60 * 1000);
-
-      const estimates = await db
-        .select()
-        .from(priceImpactEstimates)
-        .where(
-          and(
-            eq(priceImpactEstimates.exchangeId, exchangeId),
-            eq(priceImpactEstimates.symbol, symbol),
-            gte(priceImpactEstimates.calculatedAt, startTime)
-          )
-        )
-        .orderBy(desc(priceImpactEstimates.calculatedAt));
-
-      logger.debug('Retrieved historical impact estimates', {
-        exchangeId,
-        symbol,
-        count: estimates.length,
+      await db.insert(liquidityScores).values({
+        exchangeId: score.exchangeId,
+        symbol: score.symbol,
+        timestamp: score.timestamp,
+        score: score.score.toString(),
+        depthScore: score.depthScore?.toString(),
+        spreadScore: score.spreadScore?.toString(),
+        volumeScore: score.volumeScore?.toString(),
+        stabilityScore: score.stabilityScore?.toString(),
+        regime: score.regime,
+        bidDepth: score.bidDepth?.toString(),
+        askDepth: score.askDepth?.toString(),
+        spread: score.spread?.toString(),
       });
 
-      return estimates;
+      logger.debug('Stored liquidity score', {
+        exchangeId: score.exchangeId,
+        symbol: score.symbol,
+        score: score.score.toFixed(2),
+        regime: score.regime,
+      });
     } catch (error) {
-      logger.error('Failed to get historical impact', {
+      logger.error('Failed to store liquidity score', {
         error: error instanceof Error ? error.message : String(error),
       });
       throw error;
@@ -824,76 +346,134 @@ export class PriceImpactService {
   }
 
   /**
-   * Calculate average impact for size
+   * Get latest price impact estimate
    */
-  static async calculateAverageImpact(
+  static async getLatestPriceImpactEstimate(
     exchangeId: string,
-    symbol: string,
-    orderSize: number,
-    lookbackHours: number = 24
-  ): Promise<{
-    avgImpactPercent: number;
-    avgSlippageUSD: number;
-    sampleSize: number;
-    confidence: number;
-  }> {
+    symbol: string
+  ): Promise<PriceImpactEstimate | null> {
     try {
-      const historical = await this.getHistoricalImpact(
-        exchangeId,
-        symbol,
-        orderSize,
-        lookbackHours
-      );
+      const [result] = await db
+        .select()
+        .from(priceImpactEstimates)
+        .where(
+          and(
+            eq(priceImpactEstimates.exchangeId, exchangeId),
+            eq(priceImpactEstimates.symbol, symbol)
+          )
+        )
+        .orderBy(desc(priceImpactEstimates.calculatedAt))
+        .limit(1);
 
-      if (historical.length === 0) {
-        throw new BadRequestError('No historical data available');
-      }
-
-      // Select appropriate size tier based on order size (in USD)
-      // Tiers: 1k, 5k, 10k, 50k, 100k, 500k, 1m
-      const selectTierField = (sizeUSD: number): {
-        impactField: keyof typeof historical[0];
-        slippageField: keyof typeof historical[0];
-      } => {
-        if (sizeUSD >= 1000000) return { impactField: 'size1m' as any, slippageField: 'slippage100k' as any };
-        if (sizeUSD >= 500000) return { impactField: 'size500k' as any, slippageField: 'slippage100k' as any };
-        if (sizeUSD >= 100000) return { impactField: 'size100k' as any, slippageField: 'slippage100k' as any };
-        if (sizeUSD >= 50000) return { impactField: 'size50k' as any, slippageField: 'slippage10k' as any };
-        if (sizeUSD >= 10000) return { impactField: 'size10k' as any, slippageField: 'slippage10k' as any };
-        if (sizeUSD >= 5000) return { impactField: 'size5k' as any, slippageField: 'slippage1k' as any };
-        return { impactField: 'size1k' as any, slippageField: 'slippage1k' as any };
-      };
-
-      // Get average price from historical data to estimate USD value
-      const avgPrice = historical.length > 0
-        ? parseFloat(historical[0].size10k ?? '0') > 0
-          ? parseFloat(historical[0].size10k ?? '0')
-          : 1
-        : 1;
-
-      const estimatedSizeUSD = orderSize * avgPrice;
-      const { impactField, slippageField } = selectTierField(estimatedSizeUSD);
-
-      const impacts = historical.map(h => parseFloat((h[impactField] as string) ?? '0'));
-      const slippages = historical.map(h => parseFloat((h[slippageField] as string) ?? '0'));
-
-      const avgImpactPercent = impacts.reduce((sum, val) => sum + val, 0) / impacts.length;
-      const avgSlippageUSD = slippages.reduce((sum, val) => sum + val, 0) / slippages.length;
-
-      // Confidence based on sample size
-      const confidence = Math.min(100, (historical.length / 100) * 100);
+      if (!result) return null;
 
       return {
-        avgImpactPercent,
-        avgSlippageUSD,
-        sampleSize: historical.length,
-        confidence,
+        id: result.id,
+        exchangeId: result.exchangeId,
+        symbol: result.symbol,
+        calculatedAt: result.calculatedAt,
+        impact1k: result.size1k ? parseFloat(result.size1k) : undefined,
+        impact5k: result.size5k ? parseFloat(result.size5k) : undefined,
+        impact10k: result.size10k ? parseFloat(result.size10k) : undefined,
+        impact50k: result.size50k ? parseFloat(result.size50k) : undefined,
+        impact100k: result.size100k ? parseFloat(result.size100k) : undefined,
+        impact500k: result.size500k ? parseFloat(result.size500k) : undefined,
+        impact1m: result.size1m ? parseFloat(result.size1m) : undefined,
+        slippage1k: result.slippage1k ? parseFloat(result.slippage1k) : undefined,
+        slippage10k: result.slippage10k ? parseFloat(result.slippage10k) : undefined,
+        slippage100k: result.slippage100k ? parseFloat(result.slippage100k) : undefined,
+        liquidityScore: result.liquidityScore ? parseFloat(result.liquidityScore) : undefined,
+        createdAt: result.createdAt,
       };
     } catch (error) {
-      logger.error('Failed to calculate average impact', {
+      logger.error('Failed to get latest price impact estimate', {
         error: error instanceof Error ? error.message : String(error),
       });
       throw error;
     }
+  }
+
+  /**
+   * Get latest liquidity score
+   */
+  static async getLatestLiquidityScore(
+    exchangeId: string,
+    symbol: string
+  ): Promise<LiquidityScore | null> {
+    try {
+      const [result] = await db
+        .select()
+        .from(liquidityScores)
+        .where(
+          and(
+            eq(liquidityScores.exchangeId, exchangeId),
+            eq(liquidityScores.symbol, symbol)
+          )
+        )
+        .orderBy(desc(liquidityScores.timestamp))
+        .limit(1);
+
+      if (!result) return null;
+
+      return {
+        id: result.id,
+        exchangeId: result.exchangeId,
+        symbol: result.symbol,
+        timestamp: result.timestamp,
+        score: parseFloat(result.score),
+        depthScore: result.depthScore ? parseFloat(result.depthScore) : undefined,
+        spreadScore: result.spreadScore ? parseFloat(result.spreadScore) : undefined,
+        volumeScore: result.volumeScore ? parseFloat(result.volumeScore) : undefined,
+        stabilityScore: result.stabilityScore ? parseFloat(result.stabilityScore) : undefined,
+        regime: result.regime as 'abundant' | 'normal' | 'scarce' | 'crisis',
+        bidDepth: result.bidDepth ? parseFloat(result.bidDepth) : undefined,
+        askDepth: result.askDepth ? parseFloat(result.askDepth) : undefined,
+        spread: result.spread ? parseFloat(result.spread) : undefined,
+        createdAt: result.createdAt,
+      };
+    } catch (error) {
+      logger.error('Failed to get latest liquidity score', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      throw error;
+    }
+  }
+
+  /**
+   * Analyze and store complete price impact data
+   */
+  static async analyzeAndStore(
+    exchangeId: string,
+    symbol: string,
+    side: 'buy' | 'sell',
+    size: number
+  ): Promise<{
+    priceImpact: PriceImpactEstimate;
+    liquidityScore: LiquidityScore;
+  }> {
+    // Get latest snapshot
+    const snapshot = await OrderBookSnapshotService.getLatestSnapshot(exchangeId, symbol);
+    if (!snapshot) {
+      throw new BadRequestError('No order book snapshot found');
+    }
+
+    // Calculate price impact
+    const priceImpact = this.estimatePriceImpact(snapshot, side, size);
+    await this.storePriceImpactEstimate(priceImpact);
+
+    // Calculate liquidity score
+    const liquidityScore = this.calculateLiquidityScore(snapshot);
+    await this.storeLiquidityScore(liquidityScore);
+
+    logger.info('Analyzed and stored price impact data', {
+      exchangeId,
+      symbol,
+      side,
+      size,
+      liquidityScore: liquidityScore.score.toFixed(2),
+      regime: liquidityScore.regime,
+    });
+
+    return { priceImpact, liquidityScore };
   }
 }

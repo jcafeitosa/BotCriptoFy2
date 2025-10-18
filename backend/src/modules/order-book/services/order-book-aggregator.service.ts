@@ -388,13 +388,16 @@ export class OrderBookAggregatorService {
       // Estimate single exchange execution
       let singleExchangeCost = 0;
       try {
+        const singleSnapshot = await OrderBookSnapshotService.getLatestSnapshot(bestSingleExchange, symbol);
+        if (!singleSnapshot) {
+          throw new Error(`No snapshot found for ${bestSingleExchange}`);
+        }
         const singleImpact = await PriceImpactService.estimatePriceImpact(
-          bestSingleExchange,
-          symbol,
+          singleSnapshot,
           side,
           targetSize
         );
-        singleExchangeCost = singleImpact.orderSizeUSD;
+        singleExchangeCost = singleImpact.impact1k * targetSize;
       } catch (error) {
         singleExchangeCost = bestSinglePrice * targetSize;
       }
@@ -818,16 +821,19 @@ export class OrderBookAggregatorService {
       const impacts = await Promise.all(
         exchangeIds.map(async (exchangeId) => {
           try {
+            const snapshot = await OrderBookSnapshotService.getLatestSnapshot(exchangeId, symbol);
+            if (!snapshot) {
+              throw new Error(`No snapshot found for ${exchangeId}`);
+            }
             const impact = await PriceImpactService.estimatePriceImpact(
-              exchangeId,
-              symbol,
+              snapshot,
               side,
               orderSize
             );
 
             return {
               exchange: exchangeId,
-              impact: impact.impactPercent,
+              impact: impact.impact1k,
             };
           } catch (error) {
             return {

@@ -11,6 +11,10 @@ import { indicatorsService } from '../services/indicators.service';
 import { sessionGuard } from '../../auth/middleware/session.middleware';
 import { getUserPrimaryTenantId } from '../../tenants/services/membership.service';
 import { BadRequestError } from '../../../utils/errors';
+import { indicatorsLogger } from '../utils/logger';
+import { indicatorsMonitoringService } from '../services/indicators-monitoring.service';
+// Rate limiting is handled by the main rate-limiting module middleware
+// Validation and security middleware will be implemented inline
 import type {
   CalculateIndicatorRequest,
   BatchCalculateRequest,
@@ -21,15 +25,7 @@ import type {
   Timeframe,
 } from '../types/indicators.types';
 
-/**
- * Simple console logger
- */
-const logger = {
-  debug: (msg: string, meta?: any) => console.log(`[DEBUG] ${msg}`, meta ? JSON.stringify(meta) : ''),
-  info: (msg: string, meta?: any) => console.log(`[INFO] ${msg}`, meta ? JSON.stringify(meta) : ''),
-  error: (msg: string, meta?: any) => console.error(`[ERROR] ${msg}`, meta ? JSON.stringify(meta) : ''),
-  warn: (msg: string, meta?: any) => console.warn(`[WARN] ${msg}`, meta ? JSON.stringify(meta) : ''),
-};
+// Logger is now imported from utils/logger
 
 /**
  * Enhanced validation schemas using Elysia's type system
@@ -126,6 +122,14 @@ const PresetFiltersSchema = t.Object({
  * Create Indicators Routes Plugin
  */
 export const indicatorsRoutes = new Elysia({ prefix: '/indicators' })
+  .onRequest(({ set }) => {
+    // Add security headers
+    set.headers['X-Content-Type-Options'] = 'nosniff';
+    set.headers['X-Frame-Options'] = 'DENY';
+    set.headers['X-XSS-Protection'] = '1; mode=block';
+    set.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin';
+    set.headers['Permissions-Policy'] = 'geolocation=(), microphone=(), camera=()';
+  })
   /**
    * GET /indicators/list
    * List all available indicators with their configurations
@@ -221,25 +225,44 @@ export const indicatorsRoutes = new Elysia({ prefix: '/indicators' })
    * Calculate single indicator
    * POST /indicators/calculate
    */
+  // Rate limiting is handled by the main rate-limiting module middleware
   .post(
     '/calculate',
     async ({ body, set }: any) => {
+      const startTime = Date.now();
+      
       try {
-        logger.info('Calculating indicator', {
-          type: body.indicatorType,
-          symbol: body.symbol,
-          timeframe: body.timeframe,
-        });
+        indicatorsLogger.calculationStart(body.indicatorType, body.symbol, body.timeframe);
 
         const result = await indicatorsService.calculate(body as CalculateIndicatorRequest);
+        const responseTime = Date.now() - startTime;
+
+        // Record metrics
+        indicatorsMonitoringService.recordRequest(
+          body.indicatorType,
+          body.timeframe,
+          body.symbol,
+          responseTime,
+          result.success,
+          result.fromCache || false
+        );
 
         if (!result.success) {
+          indicatorsMonitoringService.recordError(new Error(result.error || 'Calculation failed'));
           set.status = 400;
           return {
             success: false,
             error: result.error || 'Calculation failed',
           };
         }
+
+        indicatorsLogger.calculationSuccess(
+          body.indicatorType,
+          body.symbol,
+          body.timeframe,
+          responseTime,
+          result.fromCache || false
+        );
 
         return {
           success: true as const,
@@ -248,11 +271,22 @@ export const indicatorsRoutes = new Elysia({ prefix: '/indicators' })
           calculationTime: result.calculationTime || 0,
         };
       } catch (error) {
-        logger.error('Indicator calculation failed', { error });
+        const responseTime = Date.now() - startTime;
+        const errorObj = error instanceof Error ? error : new Error(String(error));
+        
+        indicatorsMonitoringService.recordError(errorObj);
+        indicatorsLogger.calculationError(
+          body.indicatorType,
+          body.symbol,
+          body.timeframe,
+          errorObj,
+          responseTime
+        );
+
         set.status = 500;
         return {
           success: false,
-          error: error instanceof Error ? error.message : 'Internal server error',
+          error: errorObj.message,
         };
       }
     },

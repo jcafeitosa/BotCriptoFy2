@@ -46,23 +46,20 @@ export * from './services/order-book-analytics.service';
 export * from './services/liquidity-heatmap.service';
 export * from './services/order-book-imbalance.service';
 
-// Trading Signal Services (✅ Implemented)
-export * from './services/pulse-indicator.service';
-export * from './services/footprint-chart.service';
-
-// Trading Interface Services (✅ Implemented)
-export * from './services/superdom.service';
-
-// Market Microstructure Services (✅ Implemented)
-export * from './services/microstructure.service';
-
 // Detection & Analysis Services (✅ Implemented)
 export * from './services/large-order-detection.service';
 
 // Execution & Cost Analysis Services (✅ Implemented)
 export * from './services/price-impact.service';
 
-// Multi-Exchange Services (✅ Implemented)
+// Cache Services (✅ Implemented)
+export * from './services/order-book-cache.service';
+
+// Advanced Services (✅ Implemented)
+export * from './services/pulse-indicator.service';
+export * from './services/footprint-chart.service';
+export * from './services/superdom.service';
+export * from './services/microstructure.service';
 export * from './services/order-book-aggregator.service';
 
 // Routes (✅ Implemented)

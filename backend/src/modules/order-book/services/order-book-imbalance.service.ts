@@ -1,127 +1,115 @@
 /**
  * Order Book Imbalance Service
- * Calculate and analyze order book imbalance at multiple depth levels
- *
+ * Real-time order book imbalance analysis
+ * 
  * Features:
- * - Multi-level imbalance calculation (5, 10, 20, 50 levels)
- * - Volume imbalance (USD value)
- * - Pressure score (-100 to +100)
- * - Imbalance momentum (rate of change)
- * - Cumulative imbalance (time window)
- * - Adaptive thresholds based on volatility
- * - Trading signals from imbalance
+ * - Multi-level imbalance calculation
+ * - Pressure score computation
+ * - Momentum tracking
+ * - Historical imbalance data
  */
 
 import { db } from '@/db';
 import { eq, and, desc, gte, lte, sql } from 'drizzle-orm';
-import { orderBookImbalance } from '../schema/order-book.schema';
+import { orderBookImbalance, orderBookSnapshots } from '../schema/order-book.schema';
 import { OrderBookSnapshotService } from './order-book-snapshot.service';
 import logger from '@/utils/logger';
 import { BadRequestError } from '@/utils/errors';
 import type {
   OrderBookSnapshot,
-  OrderBookImbalance as OrderBookImbalanceType,
-  OrderBookLevel,
+  OrderBookImbalance,
 } from '../types/order-book.types';
 
 export class OrderBookImbalanceService {
   /**
    * Calculate order book imbalance at multiple depth levels
-   * Imbalance = (Bid - Ask) / (Bid + Ask)
-   * Range: -1 to +1 (-1 = all asks, +1 = all bids, 0 = balanced)
    */
-  static calculateImbalance(snapshot: OrderBookSnapshot): OrderBookImbalanceType {
-    // Calculate imbalance at different depths
-    const imbalance5 = this.calculateImbalanceAtDepth(snapshot.bids.slice(0, 5), snapshot.asks.slice(0, 5));
-    const imbalance10 = this.calculateImbalanceAtDepth(snapshot.bids.slice(0, 10), snapshot.asks.slice(0, 10));
-    const imbalance20 = this.calculateImbalanceAtDepth(snapshot.bids.slice(0, 20), snapshot.asks.slice(0, 20));
-    const imbalance50 = this.calculateImbalanceAtDepth(snapshot.bids.slice(0, 50), snapshot.asks.slice(0, 50));
+  static calculateImbalance(
+    snapshot: OrderBookSnapshot,
+    depth: number = 10
+  ): OrderBookImbalance {
+    const bids = snapshot.bids.slice(0, depth);
+    const asks = snapshot.asks.slice(0, depth);
+
+    // Calculate depth at different levels
+    const depth5 = this.calculateDepthImbalance(snapshot, 5);
+    const depth10 = this.calculateDepthImbalance(snapshot, 10);
+    const depth20 = this.calculateDepthImbalance(snapshot, 20);
+    const depth50 = this.calculateDepthImbalance(snapshot, 50);
 
     // Calculate volume imbalance (USD value)
-    const bidVolume = this.calculateVolume(snapshot.bids.slice(0, 10));
-    const askVolume = this.calculateVolume(snapshot.asks.slice(0, 10));
-    const volumeImbalance = bidVolume - askVolume;
+    const bidVolume = this.calculateVolume(bids);
+    const askVolume = this.calculateVolume(asks);
+    const volumeImbalance = bidVolume + askVolume > 0 
+      ? (bidVolume - askVolume) / (bidVolume + askVolume) 
+      : 0;
 
     // Calculate pressure score (-100 to +100)
-    // Weighted average of imbalances at different depths
-    const pressureScore = this.calculatePressureScore(
-      imbalance5,
-      imbalance10,
-      imbalance20,
-      imbalance50
-    );
+    // Positive = buying pressure, Negative = selling pressure
+    const pressureScore = this.calculatePressureScore(depth10, volumeImbalance);
 
     return {
       exchangeId: snapshot.exchangeId,
       symbol: snapshot.symbol,
       timestamp: snapshot.timestamp,
-      imbalance5,
-      imbalance10,
-      imbalance20,
-      imbalance50,
+      imbalance5: depth5,
+      imbalance10: depth10,
+      imbalance20: depth20,
+      imbalance50: depth50,
       volumeImbalance,
       pressureScore,
+      // These will be calculated in historical context
+      imbalanceMomentum: 0,
+      cumulativeImbalance: 0,
     };
   }
 
   /**
-   * Calculate imbalance momentum (rate of change)
+   * Calculate imbalance at specific depth
    */
-  static calculateImbalanceMomentum(
-    current: OrderBookImbalanceType,
-    previous: OrderBookImbalanceType
+  private static calculateDepthImbalance(
+    snapshot: OrderBookSnapshot,
+    depth: number
   ): number {
-    // Rate of change in imbalance10 (most commonly used depth)
-    const timeDiffSeconds =
-      (current.timestamp.getTime() - previous.timestamp.getTime()) / 1000;
+    const bids = snapshot.bids.slice(0, depth);
+    const asks = snapshot.asks.slice(0, depth);
 
-    if (timeDiffSeconds === 0) return 0;
+    const bidDepth = this.calculateVolume(bids);
+    const askDepth = this.calculateVolume(asks);
 
-    const imbalanceChange = current.imbalance10 - previous.imbalance10;
-    const momentum = imbalanceChange / timeDiffSeconds; // Change per second
+    if (bidDepth + askDepth === 0) return 0;
 
-    return momentum;
+    return (bidDepth - askDepth) / (bidDepth + askDepth);
   }
 
   /**
-   * Calculate cumulative imbalance over time window
+   * Calculate volume (USD value) for levels
    */
-  static async calculateCumulativeImbalance(
-    exchangeId: string,
-    symbol: string,
-    windowMinutes: number = 5
-  ): Promise<number> {
-    try {
-      const endTime = new Date();
-      const startTime = new Date(endTime.getTime() - windowMinutes * 60 * 1000);
-
-      const [result] = await db
-        .select({
-          cumulative: sql<number>`SUM(${orderBookImbalance.imbalance10})::float`,
-        })
-        .from(orderBookImbalance)
-        .where(
-          and(
-            eq(orderBookImbalance.exchangeId, exchangeId),
-            eq(orderBookImbalance.symbol, symbol),
-            gte(orderBookImbalance.timestamp, startTime),
-            lte(orderBookImbalance.timestamp, endTime)
-          )
-        );
-
-      return result?.cumulative || 0;
-    } catch (error) {
-      logger.error('Failed to calculate cumulative imbalance', {
-        error: error instanceof Error ? error.message : String(error),
-      });
-      throw error;
-    }
+  private static calculateVolume(levels: any[]): number {
+    return levels.reduce((sum, level) => sum + (level.price * level.amount), 0);
   }
 
   /**
-   * Store order book imbalance
+   * Calculate pressure score based on imbalance and volume
    */
-  static async storeImbalance(imbalance: OrderBookImbalanceType): Promise<void> {
+  private static calculatePressureScore(
+    imbalance: number,
+    volumeImbalance: number
+  ): number {
+    // Weighted combination of imbalance and volume
+    const imbalanceWeight = 0.7;
+    const volumeWeight = 0.3;
+
+    const combinedScore = (imbalance * imbalanceWeight) + (volumeImbalance * volumeWeight);
+    
+    // Scale to -100 to +100 range
+    return Math.max(-100, Math.min(100, combinedScore * 100));
+  }
+
+  /**
+   * Store imbalance data
+   */
+  static async storeImbalance(imbalance: OrderBookImbalance): Promise<void> {
     try {
       await db.insert(orderBookImbalance).values({
         exchangeId: imbalance.exchangeId,
@@ -140,11 +128,10 @@ export class OrderBookImbalanceService {
       logger.debug('Stored order book imbalance', {
         exchangeId: imbalance.exchangeId,
         symbol: imbalance.symbol,
-        imbalance10: imbalance.imbalance10.toFixed(4),
         pressureScore: imbalance.pressureScore.toFixed(2),
       });
     } catch (error) {
-      logger.error('Failed to store order book imbalance', {
+      logger.error('Failed to store imbalance', {
         error: error instanceof Error ? error.message : String(error),
       });
       throw error;
@@ -152,12 +139,12 @@ export class OrderBookImbalanceService {
   }
 
   /**
-   * Get latest imbalance
+   * Get latest imbalance data
    */
   static async getLatestImbalance(
     exchangeId: string,
     symbol: string
-  ): Promise<OrderBookImbalanceType | null> {
+  ): Promise<OrderBookImbalance | null> {
     try {
       const [result] = await db
         .select()
@@ -184,12 +171,8 @@ export class OrderBookImbalanceService {
         imbalance50: parseFloat(result.imbalance50 ?? '0'),
         volumeImbalance: parseFloat(result.volumeImbalance ?? '0'),
         pressureScore: parseFloat(result.pressureScore ?? '0'),
-        imbalanceMomentum: result.imbalanceMomentum
-          ? parseFloat(result.imbalanceMomentum)
-          : undefined,
-        cumulativeImbalance: result.cumulativeImbalance
-          ? parseFloat(result.cumulativeImbalance)
-          : undefined,
+        imbalanceMomentum: result.imbalanceMomentum ? parseFloat(result.imbalanceMomentum) : undefined,
+        cumulativeImbalance: result.cumulativeImbalance ? parseFloat(result.cumulativeImbalance) : undefined,
         createdAt: result.createdAt,
       };
     } catch (error) {
@@ -201,15 +184,15 @@ export class OrderBookImbalanceService {
   }
 
   /**
-   * Get historical imbalance data
+   * Get imbalance history
    */
-  static async getHistoricalImbalance(
+  static async getImbalanceHistory(
     exchangeId: string,
     symbol: string,
     startTime: Date,
     endTime: Date,
-    limit: number = 1000
-  ): Promise<OrderBookImbalanceType[]> {
+    limit: number = 100
+  ): Promise<OrderBookImbalance[]> {
     try {
       const results = await db
         .select()
@@ -237,13 +220,11 @@ export class OrderBookImbalanceService {
         volumeImbalance: parseFloat(row.volumeImbalance ?? '0'),
         pressureScore: parseFloat(row.pressureScore ?? '0'),
         imbalanceMomentum: row.imbalanceMomentum ? parseFloat(row.imbalanceMomentum) : undefined,
-        cumulativeImbalance: row.cumulativeImbalance
-          ? parseFloat(row.cumulativeImbalance)
-          : undefined,
+        cumulativeImbalance: row.cumulativeImbalance ? parseFloat(row.cumulativeImbalance) : undefined,
         createdAt: row.createdAt,
       }));
     } catch (error) {
-      logger.error('Failed to get historical imbalance', {
+      logger.error('Failed to get imbalance history', {
         error: error instanceof Error ? error.message : String(error),
       });
       throw error;
@@ -251,210 +232,92 @@ export class OrderBookImbalanceService {
   }
 
   /**
-   * Calculate adaptive thresholds based on volatility
+   * Calculate momentum and cumulative imbalance
    */
-  static async calculateAdaptiveThresholds(
+  static async calculateMomentumAndCumulative(
     exchangeId: string,
     symbol: string,
-    windowMinutes: number = 60
+    currentImbalance: OrderBookImbalance,
+    windowMinutes: number = 5
   ): Promise<{
-    buyThreshold: number;
-    sellThreshold: number;
-    neutralRange: { min: number; max: number };
+    momentum: number;
+    cumulative: number;
   }> {
     try {
-      const endTime = new Date();
-      const startTime = new Date(endTime.getTime() - windowMinutes * 60 * 1000);
-
-      // Get historical imbalance data
-      const historicalData = await this.getHistoricalImbalance(
+      const startTime = new Date(currentImbalance.timestamp.getTime() - windowMinutes * 60 * 1000);
+      
+      const history = await this.getImbalanceHistory(
         exchangeId,
         symbol,
         startTime,
-        endTime,
-        100
+        currentImbalance.timestamp,
+        50 // Last 50 points
       );
 
-      if (historicalData.length === 0) {
-        // Default thresholds
-        return {
-          buyThreshold: 0.3,
-          sellThreshold: -0.3,
-          neutralRange: { min: -0.1, max: 0.1 },
-        };
+      if (history.length < 2) {
+        return { momentum: 0, cumulative: 0 };
       }
 
-      // Calculate statistics
-      const imbalances = historicalData.map((d) => d.imbalance10);
-      const mean = imbalances.reduce((sum, val) => sum + val, 0) / imbalances.length;
-      const variance =
-        imbalances.reduce((sum, val) => sum + Math.pow(val - mean, 2), 0) / imbalances.length;
-      const stdDev = Math.sqrt(variance);
+      // Calculate momentum (rate of change)
+      const recent = history.slice(0, 5); // Last 5 points
+      const older = history.slice(5, 10); // Previous 5 points
 
-      // Adaptive thresholds based on volatility
-      const buyThreshold = mean + stdDev * 1.5;
-      const sellThreshold = mean - stdDev * 1.5;
-      const neutralRange = {
-        min: mean - stdDev * 0.5,
-        max: mean + stdDev * 0.5,
-      };
+      const recentAvg = recent.reduce((sum, h) => sum + h.imbalance10, 0) / recent.length;
+      const olderAvg = older.reduce((sum, h) => sum + h.imbalance10, 0) / older.length;
+      const momentum = recentAvg - olderAvg;
 
-      logger.debug('Calculated adaptive imbalance thresholds', {
-        exchangeId,
-        symbol,
-        mean: mean.toFixed(4),
-        stdDev: stdDev.toFixed(4),
-        buyThreshold: buyThreshold.toFixed(4),
-        sellThreshold: sellThreshold.toFixed(4),
-      });
+      // Calculate cumulative imbalance
+      const cumulative = history.reduce((sum, h) => sum + h.imbalance10, 0);
 
-      return { buyThreshold, sellThreshold, neutralRange };
+      return { momentum, cumulative };
     } catch (error) {
-      logger.error('Failed to calculate adaptive thresholds', {
+      logger.error('Failed to calculate momentum and cumulative', {
         error: error instanceof Error ? error.message : String(error),
       });
-      throw error;
+      return { momentum: 0, cumulative: 0 };
     }
   }
 
   /**
-   * Generate trading signal from imbalance
+   * Analyze and store complete imbalance data
    */
-  static generateSignal(
-    imbalance: OrderBookImbalanceType,
-    thresholds?: {
-      buyThreshold: number;
-      sellThreshold: number;
-      neutralRange: { min: number; max: number };
-    }
-  ): {
-    direction: 'buy' | 'sell' | 'neutral';
-    strength: number; // 0-100
-    reason: string;
-  } {
-    // Use default thresholds if not provided
-    const {
-      buyThreshold = 0.3,
-      sellThreshold = -0.3,
-      neutralRange = { min: -0.1, max: 0.1 },
-    } = thresholds || {};
-
-    const imb = imbalance.imbalance10; // Use 10-level imbalance as primary
-
-    let direction: 'buy' | 'sell' | 'neutral';
-    let strength: number;
-    let reason: string;
-
-    if (imb > buyThreshold) {
-      direction = 'buy';
-      // Strength based on how far above threshold (0-100 scale)
-      strength = Math.min(100, ((imb - buyThreshold) / (1 - buyThreshold)) * 100);
-      reason = `Strong bid pressure: ${(imb * 100).toFixed(1)}% imbalance`;
-    } else if (imb < sellThreshold) {
-      direction = 'sell';
-      strength = Math.min(100, ((sellThreshold - imb) / (1 + sellThreshold)) * 100);
-      reason = `Strong ask pressure: ${(imb * 100).toFixed(1)}% imbalance`;
-    } else {
-      direction = 'neutral';
-      // Strength of neutrality (closer to center = stronger neutral)
-      const distanceFromCenter = Math.abs(imb);
-      strength = Math.max(0, 100 - distanceFromCenter * 200);
-      reason = `Balanced order book: ${(imb * 100).toFixed(1)}% imbalance`;
-    }
-
-    return { direction, strength, reason };
-  }
-
-  /**
-   * Calculate and store imbalance with full enrichment (convenience method)
-   */
-  static async calculateAndStore(
+  static async analyzeAndStore(
     exchangeId: string,
-    symbol: string
-  ): Promise<OrderBookImbalanceType> {
+    symbol: string,
+    depth: number = 10
+  ): Promise<OrderBookImbalance> {
     // Get latest snapshot
     const snapshot = await OrderBookSnapshotService.getLatestSnapshot(exchangeId, symbol);
-
     if (!snapshot) {
       throw new BadRequestError('No order book snapshot found');
     }
 
     // Calculate imbalance
-    const imbalance = this.calculateImbalance(snapshot);
+    const imbalance = this.calculateImbalance(snapshot, depth);
 
-    // Get previous imbalance for momentum
-    const previousImbalance = await this.getLatestImbalance(exchangeId, symbol);
-
-    if (previousImbalance) {
-      imbalance.imbalanceMomentum = this.calculateImbalanceMomentum(imbalance, previousImbalance);
-    }
-
-    // Calculate cumulative imbalance
-    imbalance.cumulativeImbalance = await this.calculateCumulativeImbalance(exchangeId, symbol, 5);
-
-    // Store
-    await this.storeImbalance(imbalance);
-
-    logger.info('Calculated and stored order book imbalance', {
+    // Calculate momentum and cumulative
+    const { momentum, cumulative } = await this.calculateMomentumAndCumulative(
       exchangeId,
       symbol,
-      imbalance10: imbalance.imbalance10.toFixed(4),
+      imbalance
+    );
+
+    // Update imbalance with calculated values
+    imbalance.imbalanceMomentum = momentum;
+    imbalance.cumulativeImbalance = cumulative;
+
+    // Store imbalance
+    await this.storeImbalance(imbalance);
+
+    logger.info('Analyzed and stored order book imbalance', {
+      exchangeId,
+      symbol,
       pressureScore: imbalance.pressureScore.toFixed(2),
-      momentum: imbalance.imbalanceMomentum?.toFixed(6),
+      momentum: momentum.toFixed(4),
+      cumulative: cumulative.toFixed(4),
     });
 
     return imbalance;
-  }
-
-  /**
-   * Calculate imbalance at specific depth
-   */
-  private static calculateImbalanceAtDepth(
-    bids: OrderBookLevel[],
-    asks: OrderBookLevel[]
-  ): number {
-    const bidVolume = this.calculateVolume(bids);
-    const askVolume = this.calculateVolume(asks);
-    const total = bidVolume + askVolume;
-
-    if (total === 0) return 0;
-
-    return (bidVolume - askVolume) / total;
-  }
-
-  /**
-   * Calculate total volume (USD value) at given levels
-   */
-  private static calculateVolume(levels: OrderBookLevel[]): number {
-    return levels.reduce((sum, level) => sum + level.price * level.amount, 0);
-  }
-
-  /**
-   * Calculate pressure score from multi-level imbalances
-   * Weighted average: closer levels = higher weight
-   */
-  private static calculatePressureScore(
-    imbalance5: number,
-    imbalance10: number,
-    imbalance20: number,
-    imbalance50: number
-  ): number {
-    // Weights: closer levels have more weight
-    const weights = {
-      level5: 0.4, // 40% weight
-      level10: 0.3, // 30% weight
-      level20: 0.2, // 20% weight
-      level50: 0.1, // 10% weight
-    };
-
-    const weightedSum =
-      imbalance5 * weights.level5 +
-      imbalance10 * weights.level10 +
-      imbalance20 * weights.level20 +
-      imbalance50 * weights.level50;
-
-    // Convert to -100 to +100 scale
-    return weightedSum * 100;
   }
 
   /**
@@ -466,26 +329,20 @@ export class OrderBookImbalanceService {
     startTime: Date,
     endTime: Date
   ): Promise<{
-    count: number;
-    avgImbalance: number;
-    maxImbalance: number;
-    minImbalance: number;
+    avgImbalance10: number;
+    maxPressure: number;
+    minPressure: number;
     avgPressure: number;
-    buySignalCount: number;
-    sellSignalCount: number;
-    neutralCount: number;
+    extremeEvents: number; // Count of pressure > 80 or < -80
   }> {
     try {
       const [result] = await db
         .select({
-          count: sql<number>`COUNT(*)::int`,
-          avgImbalance: sql<number>`AVG(${orderBookImbalance.imbalance10})::float`,
-          maxImbalance: sql<number>`MAX(${orderBookImbalance.imbalance10})::float`,
-          minImbalance: sql<number>`MIN(${orderBookImbalance.imbalance10})::float`,
+          avgImbalance10: sql<number>`AVG(${orderBookImbalance.imbalance10})::float`,
+          maxPressure: sql<number>`MAX(${orderBookImbalance.pressureScore})::float`,
+          minPressure: sql<number>`MIN(${orderBookImbalance.pressureScore})::float`,
           avgPressure: sql<number>`AVG(${orderBookImbalance.pressureScore})::float`,
-          buySignalCount: sql<number>`COUNT(CASE WHEN ${orderBookImbalance.imbalance10}::float > 0.3 THEN 1 END)::int`,
-          sellSignalCount: sql<number>`COUNT(CASE WHEN ${orderBookImbalance.imbalance10}::float < -0.3 THEN 1 END)::int`,
-          neutralCount: sql<number>`COUNT(CASE WHEN ${orderBookImbalance.imbalance10}::float BETWEEN -0.1 AND 0.1 THEN 1 END)::int`,
+          extremeEvents: sql<number>`COUNT(CASE WHEN ABS(${orderBookImbalance.pressureScore}) > 80 THEN 1 END)::int`,
         })
         .from(orderBookImbalance)
         .where(
@@ -498,14 +355,11 @@ export class OrderBookImbalanceService {
         );
 
       return {
-        count: result?.count || 0,
-        avgImbalance: result?.avgImbalance || 0,
-        maxImbalance: result?.maxImbalance || 0,
-        minImbalance: result?.minImbalance || 0,
+        avgImbalance10: result?.avgImbalance10 || 0,
+        maxPressure: result?.maxPressure || 0,
+        minPressure: result?.minPressure || 0,
         avgPressure: result?.avgPressure || 0,
-        buySignalCount: result?.buySignalCount || 0,
-        sellSignalCount: result?.sellSignalCount || 0,
-        neutralCount: result?.neutralCount || 0,
+        extremeEvents: result?.extremeEvents || 0,
       };
     } catch (error) {
       logger.error('Failed to get imbalance statistics', {

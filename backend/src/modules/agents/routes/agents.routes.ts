@@ -237,7 +237,7 @@ export const agentsRoutes = new Elysia({ prefix: '/agents' })
     '/:agentId/query',
     async ({ params, query, body }) => {
       try {
-        const response = await AgentService.query(params.agentId, query.tenantId, body);
+        const response = await AgentService.query(params.agentId, query.tenantId, body as AgentQueryRequest);
         return {
           success: true,
           data: response,
@@ -277,7 +277,7 @@ export const agentsRoutes = new Elysia({ prefix: '/agents' })
     '/:agentId/action',
     async ({ params, query, body }) => {
       try {
-        const response = await AgentService.executeAction(params.agentId, query.tenantId, body);
+        const response = await AgentService.executeAction(params.agentId, query.tenantId, body as AgentActionRequest);
         return {
           success: true,
           data: response,
@@ -351,7 +351,7 @@ export const agentsRoutes = new Elysia({ prefix: '/agents' })
     '/communicate',
     async ({ query, body }) => {
       try {
-        const communication = await AgentService.sendCommunication(query.tenantId, body);
+        const communication = await AgentService.sendCommunication(query.tenantId, body as AgentCommunicationRequest);
         return {
           success: true,
           data: communication,
@@ -496,8 +496,8 @@ export const agentsRoutes = new Elysia({ prefix: '/agents' })
         const agent = await AgentService.assignToDepartment(
           params.agentId,
           query.tenantId,
-          body.departmentId,
-          body.managerId
+          (body as any).departmentId,
+          (body as any).managerId
         );
         return {
           success: true,
@@ -610,7 +610,7 @@ export const agentsRoutes = new Elysia({ prefix: '/agents' })
         const result = await MastraAgentService.executeAutonomousTask(
           params.agentId,
           query.tenantId,
-          body.task
+          (body as any).task
         );
 
         return {
@@ -689,7 +689,7 @@ export const agentsRoutes = new Elysia({ prefix: '/agents' })
         const result = await AgentWorkflowsService.executeWorkflow(
           params.agentId,
           query.tenantId,
-          body.workflowType
+          (body as any).workflowType
         );
 
         return {

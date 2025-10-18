@@ -46,7 +46,7 @@ export class PulseIndicatorService {
 
       // If no imbalance exists, calculate it
       if (!imbalance) {
-        imbalance = await OrderBookImbalanceService.calculateAndStore(exchangeId, symbol);
+        imbalance = await OrderBookImbalanceService.analyzeAndStore(exchangeId, symbol);
       }
 
       // Get liquidity score
@@ -128,12 +128,11 @@ export class PulseIndicatorService {
       const startTime = new Date(endTime.getTime() - lookbackMinutes * 60 * 1000);
 
       // Get historical imbalance data
-      const historicalData = await OrderBookImbalanceService.getHistoricalImbalance(
+      const historicalData = await OrderBookImbalanceService.getImbalanceHistory(
         exchangeId,
         symbol,
         startTime,
-        endTime,
-        50
+        endTime
       );
 
       if (historicalData.length < 5) {
@@ -517,7 +516,7 @@ export class PulseIndicatorService {
   ): Promise<PulseSignal[]> {
     try {
       // Get historical imbalance data
-      const historicalImbalance = await OrderBookImbalanceService.getHistoricalImbalance(
+      const historicalImbalance = await OrderBookImbalanceService.getImbalanceHistory(
         exchangeId,
         symbol,
         startTime,
@@ -527,18 +526,20 @@ export class PulseIndicatorService {
 
       // Convert to signals (simplified - in production, would store actual signals)
       const signals: PulseSignal[] = historicalImbalance.map((imbalance) => {
-        const signal = OrderBookImbalanceService.generateSignal(imbalance);
+        // Determine direction based on pressure score
+        const direction = imbalance.pressureScore > 30 ? 'bullish' : 
+                         imbalance.pressureScore < -30 ? 'bearish' : 'neutral';
         return {
           exchangeId,
           symbol,
           timestamp: imbalance.timestamp,
-          direction: signal.direction as 'bullish' | 'bearish' | 'neutral',
-          strength: signal.strength,
+          direction: direction as 'bullish' | 'bearish' | 'neutral',
+          strength: Math.abs(imbalance.pressureScore),
           imbalance: imbalance.imbalance10,
           pressure: imbalance.pressureScore,
           momentum: imbalance.imbalanceMomentum || 0,
           confidence: 50, // Simplified - would need full calculation
-          reason: signal.reason,
+          reason: `Pressure: ${imbalance.pressureScore.toFixed(2)}`,
         };
       });
 

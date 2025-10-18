@@ -193,7 +193,7 @@ export const authCustomRoutes = new Elysia({ prefix: '/api/auth', name: 'auth-cu
   .post(
     '/tenant/switch',
     async ({ user, session, body, set }) => {
-      const { tenantId } = body;
+      const { tenantId } = body as { tenantId: string };
       const isMember = await userIsMemberOfTenant(user.id, tenantId);
       if (!isMember) {
         set.status = 403;

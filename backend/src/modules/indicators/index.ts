@@ -73,3 +73,16 @@ export * from './services/indicator-factory.service';
 
 // Routes
 export * from './routes/indicators.routes';
+export * from './routes/indicators-advanced.routes';
+
+// Contracts
+export * from './contracts/market-data.contract';
+
+// Services
+export * from './services/indicators-cache.service';
+export * from './services/indicators-monitoring.service';
+
+// Utils
+export * from './utils/logger';
+
+// Note: Rate limiting is handled by the main rate-limiting module
