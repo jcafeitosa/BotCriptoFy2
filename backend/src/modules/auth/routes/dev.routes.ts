@@ -38,7 +38,7 @@ export const devAuthRoutes = new Elysia({ prefix: '/api/dev/auth', name: 'dev-au
         .limit(1);
 
       if (!user) {
-        throw new NotFoundError('User not found', { email: body.email });
+        throw new NotFoundError('User not found', { email: (body as any).email });
       }
 
       if (user.emailVerified) {
@@ -56,7 +56,7 @@ export const devAuthRoutes = new Elysia({ prefix: '/api/dev/auth', name: 'dev-au
       const [updatedUser] = await db
         .update(users)
         .set({ emailVerified: true })
-        .where(eq(users.email, body.email))
+        .where(eq(users.email, (body as any).email))
         .returning();
 
       return {
@@ -124,11 +124,11 @@ export const devAuthRoutes = new Elysia({ prefix: '/api/dev/auth', name: 'dev-au
           createdAt: users.createdAt,
         })
         .from(users)
-        .where(eq(users.email, body.email))
+        .where(eq(users.email, (body as any).email))
         .limit(1);
 
       if (!user) {
-        throw new NotFoundError('User not found', { email: body.email });
+        throw new NotFoundError('User not found', { email: (body as any).email });
       }
 
       return {

@@ -1,4 +1,5 @@
 // @ts-nocheck
+// TODO: Fix TypeScript errors - requires risk module refactoring
 /**
  * Risk Management Service
  * Portfolio risk analysis and management

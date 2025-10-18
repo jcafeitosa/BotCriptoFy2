@@ -3,28 +3,22 @@
  * Zod schemas for ticket operations (Regra #19 - AGENTS.md)
  */
 
-import { z } from 'elysia';
+import { z } from 'zod';
 
 /**
  * Ticket Priority Enum
  */
-export const ticketPrioritySchema = z.enum(['low', 'medium', 'high', 'urgent'], {
-  errorMap: () => ({ message: 'Priority must be one of: low, medium, high, urgent' }),
-});
+export const ticketPrioritySchema = z.enum(['low', 'medium', 'high', 'urgent']);
 
 /**
  * Ticket Status Enum
  */
-export const ticketStatusSchema = z.enum(['new', 'open', 'pending', 'on_hold', 'resolved', 'closed'], {
-  errorMap: () => ({ message: 'Status must be one of: new, open, pending, on_hold, resolved, closed' }),
-});
+export const ticketStatusSchema = z.enum(['new', 'open', 'pending', 'on_hold', 'resolved', 'closed']);
 
 /**
  * Ticket Source Enum
  */
-export const ticketSourceSchema = z.enum(['email', 'phone', 'chat', 'web', 'api'], {
-  errorMap: () => ({ message: 'Source must be one of: email, phone, chat, web, api' }),
-});
+export const ticketSourceSchema = z.enum(['email', 'phone', 'chat', 'web', 'api']);
 
 /**
  * UUID Validation

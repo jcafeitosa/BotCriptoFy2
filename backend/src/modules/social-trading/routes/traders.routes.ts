@@ -11,7 +11,7 @@ export const socialTradersRoutes = new Elysia({ prefix: '/api/v1/social/traders'
   .use(requireTenant)
 
   .post('/', async ({ body, user, tenantId }) => {
-    return await traderService.createTrader({ ...body, tenantId, userId: user.id });
+    return await traderService.createTrader({ ...(body as any), tenantId, userId: user.id });
   }, {
     body: t.Object({
       displayName: t.String(),

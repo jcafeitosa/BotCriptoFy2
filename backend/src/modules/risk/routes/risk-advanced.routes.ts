@@ -35,9 +35,9 @@ export const riskAdvancedRoutes = new Elysia({ prefix: '/risk/advanced' })
    * GET /risk/advanced/correlation-matrix
    * Get correlation matrix between all positions
    */
-  .get('/correlation-matrix', async ({ user, tenant }) => {
+  .get('/correlation-matrix', async ({ user, tenantId }) => {
     try {
-      const matrix = await riskService.getCorrelationMatrix(user.id, tenant.id);
+      const matrix = await riskService.getCorrelationMatrix(user.id, tenantId!);
       
       return {
         success: true,
@@ -73,7 +73,7 @@ export const riskAdvancedRoutes = new Elysia({ prefix: '/risk/advanced' })
    * POST /risk/advanced/stress-test
    * Run stress test scenarios
    */
-  .post('/stress-test', async ({ user, tenant, body }) => {
+  .post('/stress-test', async ({ user, tenantId, body }) => {
     try {
       // Validate request body with Zod
       const validation = safeValidate(StressTestRequestSchema, body);
@@ -81,7 +81,7 @@ export const riskAdvancedRoutes = new Elysia({ prefix: '/risk/advanced' })
         return validation.error;
       }
 
-      const scenarios = await riskService.runStressTest(user.id, tenant.id, validation.data.scenarios);
+      const scenarios = await riskService.runStressTest(user.id, tenantId!, validation.data.scenarios);
       
       return {
         success: true,
@@ -127,9 +127,9 @@ export const riskAdvancedRoutes = new Elysia({ prefix: '/risk/advanced' })
    * GET /risk/advanced/liquidity-analysis
    * Analyze liquidity risk
    */
-  .get('/liquidity-analysis', async ({ user, tenant }) => {
+  .get('/liquidity-analysis', async ({ user, tenantId }) => {
     try {
-      const analysis = await riskService.analyzeLiquidityRisk(user.id, tenant.id);
+      const analysis = await riskService.analyzeLiquidityRisk(user.id, tenantId!);
       
       return {
         success: true,
@@ -156,7 +156,7 @@ export const riskAdvancedRoutes = new Elysia({ prefix: '/risk/advanced' })
    * POST /risk/advanced/portfolio-optimization
    * Get portfolio optimization suggestions
    */
-  .post('/portfolio-optimization', async ({ user, tenant, body }) => {
+  .post('/portfolio-optimization', async ({ user, tenantId, body }) => {
     try {
       // Validate request body with Zod
       const validation = safeValidate(PortfolioOptimizationSchema, body);
@@ -164,7 +164,7 @@ export const riskAdvancedRoutes = new Elysia({ prefix: '/risk/advanced' })
         return validation.error;
       }
 
-      const optimization = await riskService.optimizePortfolio(user.id, tenant.id, validation.data);
+      const optimization = await riskService.optimizePortfolio(user.id, tenantId!, validation.data);
       
       return {
         success: true,
@@ -201,9 +201,9 @@ export const riskAdvancedRoutes = new Elysia({ prefix: '/risk/advanced' })
    * GET /risk/advanced/dashboard
    * Get comprehensive risk dashboard
    */
-  .get('/dashboard', async ({ user, tenant }) => {
+  .get('/dashboard', async ({ user, tenantId }) => {
     try {
-      const dashboard = await riskService.getRiskDashboard(user.id, tenant.id);
+      const dashboard = await riskService.getRiskDashboard(user.id, tenantId!);
       
       return {
         success: true,
@@ -230,7 +230,7 @@ export const riskAdvancedRoutes = new Elysia({ prefix: '/risk/advanced' })
    * POST /risk/advanced/backtest-risk
    * Backtest strategy with risk analysis
    */
-  .post('/backtest-risk', async ({ user, tenant, body }) => {
+  .post('/backtest-risk', async ({ user, tenantId, body }) => {
     try {
       // Validate request body with Zod
       const validation = safeValidate(BacktestRequestSchema, body);
@@ -238,7 +238,7 @@ export const riskAdvancedRoutes = new Elysia({ prefix: '/risk/advanced' })
         return validation.error;
       }
 
-      const backtest = await riskService.backtestWithRiskAnalysis(user.id, tenant.id, validation.data);
+      const backtest = await riskService.backtestWithRiskAnalysis(user.id, tenantId!, validation.data);
       
       return {
         success: true,
@@ -336,7 +336,7 @@ export const riskAdvancedRoutes = new Elysia({ prefix: '/risk/advanced' })
    * GET /risk/advanced/rate-history
    * Get risk-free rate history
    */
-  .get('/rate-history', async ({ query }) => {
+  .get('/rate-history', async ({ query }: any) => {
     try {
       const days = parseInt(query.days as string) || 30;
       const history = await RiskRateService.getRateHistory(days);

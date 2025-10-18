@@ -11,10 +11,11 @@ export const socialLeaderboardRoutes = new Elysia({ prefix: '/api/v1/social/lead
   .use(requireTenant)
 
   .get('/', async ({ query, tenantId }) => {
+    const period = (query.period || 'monthly') as 'daily' | 'weekly' | 'monthly' | 'yearly';
     return await leaderboardService.getLeaderboard(
       tenantId,
-      query.period || 'monthly',
-      query.limit || 50
+      period,
+      Number(query.limit) || 50
     );
   }, {
     query: t.Object({

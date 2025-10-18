@@ -442,7 +442,7 @@ async function seedComprehensive() {
       const deptCount = randomNumber(3, 7);
       for (let i = 0; i < deptCount; i++) {
         const deptType = randomElement(departmentTypes);
-        const [dept] = await db
+        const deptResult = await db
           .insert(departments)
           .values({
             tenantId: tenant.id,
@@ -453,6 +453,7 @@ async function seedComprehensive() {
             isActive: true,
           })
           .returning();
+        const dept = (deptResult as any[])[0];
 
         allDepartments.push(dept);
         stats.departments++;

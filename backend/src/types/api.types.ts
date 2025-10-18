@@ -20,7 +20,6 @@ import type {
   SessionResponse,
 } from '../modules/auth/types/auth.types';
 import type { UserProfile } from '../modules/users/types/user.types';
-import type { TenantWithMember } from '../modules/tenants/types/tenant.types';
 import type { TradingOrder } from '../modules/orders/types/orders.types';
 import type { PortfolioAnalytics } from '../modules/banco/types/wallet.types';
 
@@ -166,7 +165,6 @@ export type SessionStatus = SessionResponse;
 
 // User and tenant representations
 export type User = UserProfile;
-export type Tenant = TenantWithMember;
 
 // Trading and portfolio representations
 export type Order = TradingOrder;

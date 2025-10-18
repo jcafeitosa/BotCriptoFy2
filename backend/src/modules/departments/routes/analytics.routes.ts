@@ -4,25 +4,37 @@
  */
 
 import { Elysia, t } from 'elysia';
-import { sessionGuard } from '../../auth/middleware/session.middleware';
+import { sessionGuard, requireTenant, requireRole } from '../../auth/middleware/session.middleware';
+import { enhancedRateLimitMiddleware } from '../../rate-limiting/middleware/enhanced-rate-limit.middleware';
 import {
   getDepartmentStats,
   getTenantDepartmentStats,
   getDepartmentMemberActivity,
   getUserDepartmentSummary,
 } from '../services/analytics.service';
+import { ForbiddenError } from '@/utils/errors';
 
-/**
- * Department analytics routes
- */
+const READ_ROLES = ['super_admin', 'ceo', 'admin', 'manager', 'user', 'viewer'];
+const MANAGE_ROLES = new Set(['super_admin', 'ceo', 'admin', 'manager']);
+
+function assertAnalyticsAccess(userRoles: string[]) {
+  if (!userRoles.some((role) => READ_ROLES.includes(role))) {
+    throw new ForbiddenError('User does not have permission to access analytics');
+  }
+}
+
 export const analyticsRoutes = new Elysia({ prefix: '/api/departments', name: 'department-analytics-routes' })
   .use(sessionGuard)
+  .use(requireTenant)
+  .use(requireRole(READ_ROLES))
+  .use(enhancedRateLimitMiddleware)
 
   // Get department statistics
   .get(
     '/:id/stats',
-    async ({ params }) => {
-      const stats = await getDepartmentStats(params.id);
+    async ({ params, tenantId, userRoles }) => {
+      assertAnalyticsAccess(userRoles);
+      const stats = await getDepartmentStats(tenantId, params.id);
       return {
         success: true,
         data: stats,
@@ -42,22 +54,20 @@ export const analyticsRoutes = new Elysia({ prefix: '/api/departments', name: 'd
 
   // Get tenant-wide department statistics
   .get(
-    '/tenant/:tenantId/stats',
-    async ({ params }) => {
-      const stats = await getTenantDepartmentStats(params.tenantId);
+    '/tenant/stats',
+    async ({ tenantId, userRoles }) => {
+      assertAnalyticsAccess(userRoles);
+      const stats = await getTenantDepartmentStats(tenantId);
       return {
         success: true,
         data: stats,
       };
     },
     {
-      params: t.Object({
-        tenantId: t.String({ description: 'Tenant ID' }),
-      }),
       detail: {
         tags: ['Department Analytics'],
         summary: 'Get tenant department statistics',
-        description: 'Get statistics for all departments in a tenant',
+        description: 'Get statistics for all departments in the tenant',
       },
     }
   )
@@ -65,8 +75,9 @@ export const analyticsRoutes = new Elysia({ prefix: '/api/departments', name: 'd
   // Get department member activity
   .get(
     '/:id/activity',
-    async ({ params }) => {
-      const activity = await getDepartmentMemberActivity(params.id);
+    async ({ params, tenantId, userRoles }) => {
+      assertAnalyticsAccess(userRoles);
+      const activity = await getDepartmentMemberActivity(tenantId, params.id);
       return {
         success: true,
         data: activity,
@@ -87,8 +98,9 @@ export const analyticsRoutes = new Elysia({ prefix: '/api/departments', name: 'd
   // Get user department summary
   .get(
     '/user/:userId/summary',
-    async ({ params }) => {
-      const summary = await getUserDepartmentSummary(params.userId);
+    async ({ params, tenantId, userRoles }) => {
+      assertAnalyticsAccess(userRoles);
+      const summary = await getUserDepartmentSummary(tenantId, params.userId);
       return {
         success: true,
         data: summary,
@@ -101,7 +113,8 @@ export const analyticsRoutes = new Elysia({ prefix: '/api/departments', name: 'd
       detail: {
         tags: ['Department Analytics'],
         summary: 'Get user department summary',
-        description: 'Get summary of all departments for a user',
+        description: 'Get summary of all departments for a user within the tenant',
       },
     }
   );
+

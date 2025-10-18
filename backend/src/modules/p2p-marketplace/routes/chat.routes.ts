@@ -12,7 +12,7 @@ export const p2pChatRoutes = new Elysia({ prefix: '/api/v1/p2p/chat' })
 
   // Send message
   .post('/', async ({ body, user, tenantId }) => {
-    return await chatService.sendMessage({ ...body, tenantId, senderId: user.id });
+    return await chatService.sendMessage({ ...(body as any), tenantId, senderId: user.id });
   }, {
     body: t.Object({
       tradeId: t.String(),

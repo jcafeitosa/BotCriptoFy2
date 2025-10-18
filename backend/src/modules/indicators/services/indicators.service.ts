@@ -500,22 +500,26 @@ export class IndicatorsService implements IIndicatorService {
       const cacheHits = logs.filter((log) => log.fromCache).length || 0;
       const cacheHitRate = totalCalculations > 0 ? (cacheHits / totalCalculations) * 100 : 0;
 
-      const totalTime = logs.reduce((sum, log) => sum + (log.calculationTimeMs || 0), 0);
+      // Calculate total time without generics
+      let totalTime = 0;
+      for (const log of logs) {
+        totalTime += ((log as any).calculationTimeMs as number) || 0;
+      }
       const averageCalculationTime = totalCalculations > 0 ? totalTime / totalCalculations : 0;
 
-      // Get most used indicators
-      const indicatorCounts = logs.reduce(
-        (acc, log) => {
-          const type = log.indicatorType || 'unknown';
-          acc[type] = (acc[type] || 0) + 1;
-          return acc;
-        },
-        {} as Record<string, number>
-      );
+      // Get most used indicators without generics
+      const indicatorCounts: Record<string, number> = {};
+      for (const log of logs) {
+        const type = ((log as any).indicatorType as string) || 'unknown';
+        indicatorCounts[type] = (indicatorCounts[type] || 0) + 1;
+      }
 
       const mostUsedIndicators = Object.entries(indicatorCounts)
-        .map(([type, count]) => ({ type: type as IndicatorType, count }))
-        .sort((a, b) => b.count - a.count)
+        .map(([type, count]) => ({ 
+          type: type as IndicatorType, 
+          count: count as number 
+        }))
+        .sort((a, b) => (b.count as number) - (a.count as number))
         .slice(0, 10);
 
       logger.info('Statistics retrieved successfully', {

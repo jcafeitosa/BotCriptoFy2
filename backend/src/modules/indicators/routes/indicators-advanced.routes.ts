@@ -194,9 +194,9 @@ export const indicatorsAdvancedRoutes = new Elysia({ prefix: '/indicators/advanc
             indicatorType: body.indicatorType,
             timeframes: processedResults,
             analysis: {
-              trendConsistency: this.analyzeTrendConsistency(processedResults),
-              timeframeAlignment: this.analyzeTimeframeAlignment(processedResults),
-              strength: this.calculateIndicatorStrength(processedResults),
+              trendConsistency: AdvancedAnalysisHelpers.analyzeTrendConsistency(processedResults),
+              timeframeAlignment: AdvancedAnalysisHelpers.analyzeTimeframeAlignment(processedResults),
+              strength: AdvancedAnalysisHelpers.calculateIndicatorStrength(processedResults),
             },
           },
         };
@@ -276,8 +276,8 @@ export const indicatorsAdvancedRoutes = new Elysia({ prefix: '/indicators/advanc
           throw new Error('Insufficient valid data for correlation analysis');
         }
 
-        const correlationMatrix = this.calculateCorrelationMatrix(validResults);
-        const correlationInsights = this.generateCorrelationInsights(correlationMatrix, body.symbols);
+        const correlationMatrix = AdvancedAnalysisHelpers.calculateCorrelationMatrix(validResults);
+        const correlationInsights = AdvancedAnalysisHelpers.generateCorrelationInsights(correlationMatrix, body.symbols);
 
         return {
           success: true,
@@ -286,8 +286,8 @@ export const indicatorsAdvancedRoutes = new Elysia({ prefix: '/indicators/advanc
             indicatorType: body.indicatorType,
             correlationMatrix,
             insights: correlationInsights,
-            strongestCorrelation: this.findStrongestCorrelation(correlationMatrix, body.symbols),
-            weakestCorrelation: this.findWeakestCorrelation(correlationMatrix, body.symbols),
+            strongestCorrelation: AdvancedAnalysisHelpers.findStrongestCorrelation(correlationMatrix, body.symbols),
+            weakestCorrelation: AdvancedAnalysisHelpers.findWeakestCorrelation(correlationMatrix, body.symbols),
           },
         };
       } catch (error) {
@@ -371,8 +371,8 @@ export const indicatorsAdvancedRoutes = new Elysia({ prefix: '/indicators/advanc
             return {
               symbol,
               results,
-              score: this.calculateSymbolScore(results, body.indicators),
-              signals: this.extractSignals(results),
+              score: AdvancedAnalysisHelpers.calculateSymbolScore(results, body.indicators),
+              signals: AdvancedAnalysisHelpers.extractSignals(results),
             };
           })
         );
@@ -387,7 +387,7 @@ export const indicatorsAdvancedRoutes = new Elysia({ prefix: '/indicators/advanc
 
         // Apply filters if provided
         const filteredResults = body.filters
-          ? this.applyFilters(validResults, body.filters)
+          ? AdvancedAnalysisHelpers.applyFilters(validResults, body.filters)
           : validResults;
 
         // Sort by score
@@ -400,7 +400,7 @@ export const indicatorsAdvancedRoutes = new Elysia({ prefix: '/indicators/advanc
             validResults: filteredResults.length,
             results: filteredResults,
             topSignals: filteredResults.slice(0, 10),
-            summary: this.generateScanSummary(filteredResults),
+            summary: AdvancedAnalysisHelpers.generateScanSummary(filteredResults),
           },
         };
       } catch (error) {
@@ -460,7 +460,7 @@ export const indicatorsAdvancedRoutes = new Elysia({ prefix: '/indicators/advanc
 
         // This would typically integrate with a backtesting engine
         // For now, we'll simulate the backtest process
-        const backtestResult = await this.runStrategyBacktest(body);
+        const backtestResult = await AdvancedAnalysisHelpers.runStrategyBacktest(body);
 
         return {
           success: true,

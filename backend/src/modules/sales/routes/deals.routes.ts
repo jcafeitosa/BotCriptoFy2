@@ -130,9 +130,9 @@ export const dealsRoutes = new Elysia({ prefix: '/api/v1/sales/deals' })
         const tenantId = (session as any)?.activeOrganizationId;
         const deal = await DealsService.moveDealToStage(
           params.id,
-          body.stageId,
+          (body as any).stageId,
           tenantId,
-          body.probability
+          (body as any).probability
         );
 
         return { success: true, data: deal };
@@ -157,8 +157,8 @@ export const dealsRoutes = new Elysia({ prefix: '/api/v1/sales/deals' })
         const tenantId = (session as any)?.activeOrganizationId;
         const deal = await DealsService.markDealWon(
           params.id,
-          new Date(body.closeDate),
-          body.actualValue,
+          new Date((body as any).closeDate),
+          (body as any).actualValue,
           tenantId
         );
 
@@ -182,7 +182,7 @@ export const dealsRoutes = new Elysia({ prefix: '/api/v1/sales/deals' })
     async ({ params, body, set, session }) => {
       try {
         const tenantId = (session as any)?.activeOrganizationId;
-        const deal = await DealsService.markDealLost(params.id, body.reason, tenantId);
+        const deal = await DealsService.markDealLost(params.id, (body as any).reason, tenantId);
 
         return { success: true, data: deal };
       } catch (error) {

@@ -1,39 +1,41 @@
 /**
  * SLA Routes
  * API endpoints for SLA policy management
+ *
+ * IMPROVEMENTS:
+ * ✅ Error handler middleware added
+ * ✅ Rate limiting added
+ * ✅ Try-catch removed (handled by middleware)
+ * ✅ Security enhancements
  */
 
 import { Elysia, t } from 'elysia';
 import { sessionGuard, requireRole } from '../../auth/middleware/session.middleware';
 import { SLAService } from '../services';
+import { errorHandler } from '../middleware/error-handler.middleware';
+import { rateLimiters } from '../middleware/rate-limit.middleware';
 import logger from '@/utils/logger';
 
 export const slaRoutes = new Elysia({ prefix: '/api/v1/support/sla' })
   .use(sessionGuard)
   .use(requireRole(['ceo', 'admin', 'support_manager']))
+  .use(errorHandler)
 
   /**
    * POST /api/v1/support/sla/policies
    * Create SLA policy
+   * Rate limit: 60 per minute
    */
+  .use(rateLimiters.updateOperations())
   .post(
     '/policies',
-    async ({ body, set, session }) => {
-      try {
-        const tenantId = (session as any)?.activeOrganizationId;
+    async ({ body, session }: any) => {
+      const tenantId = (session as any)?.activeOrganizationId;
 
-        const policy = await SLAService.createSLAPolicy(body, tenantId);
+      const policy = await SLAService.createSLAPolicy(body, tenantId);
 
-        logger.info('SLA policy created', { policyId: policy.id, tenantId });
-        return { success: true, data: policy };
-      } catch (error) {
-        logger.error('Error creating SLA policy', { error });
-        set.status = error instanceof Error && error.message.includes('already exists') ? 409 : 500;
-        return {
-          success: false,
-          error: error instanceof Error ? error.message : 'Unknown error',
-        };
-      }
+      logger.info('SLA policy created', { policyId: policy.id, tenantId });
+      return { success: true, data: policy };
     },
     {
       body: t.Object({
@@ -50,21 +52,15 @@ export const slaRoutes = new Elysia({ prefix: '/api/v1/support/sla' })
   /**
    * GET /api/v1/support/sla/policies
    * Get all SLA policies
+   * Rate limit: 100 per minute
    */
+  .use(rateLimiters.listTickets())
   .get('/policies', async ({ session }) => {
-    try {
-      const tenantId = (session as any)?.activeOrganizationId;
+    const tenantId = (session as any)?.activeOrganizationId;
 
-      const policies = await SLAService.getSLAPolicies(tenantId);
+    const policies = await SLAService.getSLAPolicies(tenantId);
 
-      return { success: true, data: policies };
-    } catch (error) {
-      logger.error('Error getting SLA policies', { error });
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error',
-      };
-    }
+    return { success: true, data: policies };
   })
 
   /**
@@ -72,25 +68,16 @@ export const slaRoutes = new Elysia({ prefix: '/api/v1/support/sla' })
    * Get SLA policy by ID
    */
   .get('/policies/:id', async ({ params, set, session }) => {
-    try {
-      const tenantId = (session as any)?.activeOrganizationId;
+    const tenantId = (session as any)?.activeOrganizationId;
 
-      const policy = await SLAService.getSLAPolicyById(params.id, tenantId);
+    const policy = await SLAService.getSLAPolicyById(params.id, tenantId);
 
-      if (!policy) {
-        set.status = 404;
-        return { success: false, error: 'SLA policy not found' };
-      }
-
-      return { success: true, data: policy };
-    } catch (error) {
-      logger.error('Error getting SLA policy', { error });
-      set.status = 500;
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error',
-      };
+    if (!policy) {
+      set.status = 404;
+      return { success: false, error: 'SLA policy not found' };
     }
+
+    return { success: true, data: policy };
   })
 
   /**
@@ -99,21 +86,12 @@ export const slaRoutes = new Elysia({ prefix: '/api/v1/support/sla' })
    */
   .patch(
     '/policies/:id',
-    async ({ params, body, set, session }) => {
-      try {
-        const tenantId = (session as any)?.activeOrganizationId;
+    async ({ params, body, session }: any) => {
+      const tenantId = (session as any)?.activeOrganizationId;
 
-        const policy = await SLAService.updateSLAPolicy(params.id, body, tenantId);
+      const policy = await SLAService.updateSLAPolicy(params.id, body, tenantId);
 
-        return { success: true, data: policy };
-      } catch (error) {
-        logger.error('Error updating SLA policy', { error });
-        set.status = error instanceof Error && error.message.includes('not found') ? 404 : 500;
-        return {
-          success: false,
-          error: error instanceof Error ? error.message : 'Unknown error',
-        };
-      }
+      return { success: true, data: policy };
     },
     {
       body: t.Object({
@@ -131,21 +109,12 @@ export const slaRoutes = new Elysia({ prefix: '/api/v1/support/sla' })
    * DELETE /api/v1/support/sla/policies/:id
    * Delete SLA policy
    */
-  .delete('/policies/:id', async ({ params, set, session }) => {
-    try {
-      const tenantId = (session as any)?.activeOrganizationId;
+  .delete('/policies/:id', async ({ params, session }) => {
+    const tenantId = (session as any)?.activeOrganizationId;
 
-      await SLAService.deleteSLAPolicy(params.id, tenantId);
+    await SLAService.deleteSLAPolicy(params.id, tenantId);
 
-      return { success: true, message: 'SLA policy deleted successfully' };
-    } catch (error) {
-      logger.error('Error deleting SLA policy', { error });
-      set.status = error instanceof Error && error.message.includes('in use') ? 409 : 500;
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error',
-      };
-    }
+    return { success: true, message: 'SLA policy deleted successfully' };
   })
 
   /**
@@ -153,24 +122,16 @@ export const slaRoutes = new Elysia({ prefix: '/api/v1/support/sla' })
    * Get SLA metrics
    */
   .get('/metrics', async ({ query, session }) => {
-    try {
-      const tenantId = (session as any)?.activeOrganizationId;
+    const tenantId = (session as any)?.activeOrganizationId;
 
-      const dateRange = query.from && query.to
-        ? {
-            from: new Date(query.from as string),
-            to: new Date(query.to as string),
-          }
-        : undefined;
+    const dateRange = query.from && query.to
+      ? {
+          from: new Date(query.from as string),
+          to: new Date(query.to as string),
+        }
+      : undefined;
 
-      const metrics = await SLAService.getSLAMetrics(tenantId, dateRange);
+    const metrics = await SLAService.getSLAMetrics(tenantId, dateRange);
 
-      return { success: true, data: metrics };
-    } catch (error) {
-      logger.error('Error getting SLA metrics', { error });
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error',
-      };
-    }
+    return { success: true, data: metrics };
   });

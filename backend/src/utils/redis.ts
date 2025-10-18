@@ -117,7 +117,8 @@ export async function set(key: string, value: string, expiryInSeconds?: number):
 export async function get(key: string): Promise<string | null> {
   if (isRedisConnected() && client) {
     try {
-      return await client.get(key);
+      const value = await client.get(key);
+      return value as string | null;
     } catch (error) {
       logger.error('Redis GET error, falling back to in-memory', {
         key,
@@ -218,6 +219,25 @@ export async function expire(key: string, seconds: number): Promise<void> {
 }
 
 /**
+ * Get all keys matching a pattern
+ */
+export async function keys(pattern: string): Promise<string[]> {
+  if (isRedisConnected() && client) {
+    try {
+      return await client.keys(pattern);
+    } catch (error) {
+      logger.error('Redis KEYS error, falling back to in-memory', {
+        pattern,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return inMemoryKeys(pattern);
+    }
+  } else {
+    return inMemoryKeys(pattern);
+  }
+}
+
+/**
  * Scan keys matching a pattern
  */
 export async function scan(
@@ -244,6 +264,42 @@ export async function scan(
   } else {
     return inMemoryScan(pattern);
   }
+}
+
+/**
+ * Create a pipeline for batch operations
+ */
+export function pipeline() {
+  if (isRedisConnected() && client) {
+    return client.multi();
+  }
+  
+  // In-memory fallback - return a simple batch executor
+  const commands: Array<() => Promise<any>> = [];
+  
+  return {
+    set: (key: string, value: string) => {
+      commands.push(async () => {
+        inMemorySet(key, value);
+        return 'OK';
+      });
+      return this;
+    },
+    get: (key: string) => {
+      commands.push(async () => inMemoryGet(key));
+      return this;
+    },
+    del: (key: string) => {
+      commands.push(async () => {
+        inMemoryStore.delete(key);
+        return 1;
+      });
+      return this;
+    },
+    exec: async () => {
+      return Promise.all(commands.map(cmd => cmd()));
+    },
+  };
 }
 
 /**
@@ -304,7 +360,7 @@ function inMemoryGet(key: string): string | null {
   return entry.value;
 }
 
-function inMemoryScan(pattern: string): [string, string[]] {
+function inMemoryKeys(pattern: string): string[] {
   const keys: string[] = [];
   const regex = new RegExp(pattern.replace(/\*/g, '.*').replace(/\?/g, '.'));
 
@@ -314,7 +370,11 @@ function inMemoryScan(pattern: string): [string, string[]] {
     }
   }
 
-  return ['0', keys]; // In-memory always returns cursor 0 (no pagination)
+  return keys;
+}
+
+function inMemoryScan(pattern: string): [string, string[]] {
+  return ['0', inMemoryKeys(pattern)]; // In-memory always returns cursor 0 (no pagination)
 }
 
 // Clean up expired keys every 60 seconds (only for in-memory mode)
@@ -342,7 +402,9 @@ export default {
   delMany,
   exists,
   expire,
+  keys,
   scan,
+  pipeline,
   flushAll,
   close: closeRedis,
 };

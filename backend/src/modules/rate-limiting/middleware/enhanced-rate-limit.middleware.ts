@@ -113,7 +113,7 @@ function getRuleForEndpoint(path: string, method: string): string {
  * Enhanced rate limiting middleware with advanced features
  */
 export const enhancedRateLimitMiddleware = new Elysia({ name: 'enhanced-rate-limit' }).onRequest(
-  async ({ request, set, headers }) => {
+  async ({ request, set }) => {
     // Extract path from request URL
     const url = new URL(request.url);
     const path = url.pathname;

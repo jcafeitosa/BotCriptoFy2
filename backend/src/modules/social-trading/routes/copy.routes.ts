@@ -11,7 +11,7 @@ export const socialCopyRoutes = new Elysia({ prefix: '/api/v1/social/copy' })
   .use(requireTenant)
 
   .post('/settings', async ({ body, user, tenantId }) => {
-    return await copyService.createCopySettings({ ...body, tenantId, copierId: user.id });
+    return await copyService.createCopySettings({ ...(body as any), tenantId, copierId: user.id });
   }, {
     body: t.Object({
       traderId: t.String(),

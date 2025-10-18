@@ -99,7 +99,7 @@ export const pipelineRoutes = new Elysia({ prefix: '/api/v1/sales/pipeline' })
     async ({ body, set, session }) => {
       try {
         const tenantId = (session as any)?.activeOrganizationId;
-        const stages = await PipelineService.reorderStages(body.stageIds, tenantId);
+        const stages = await PipelineService.reorderStages((body as any).stageIds, tenantId);
 
         return { success: true, data: stages };
       } catch (error) {

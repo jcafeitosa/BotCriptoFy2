@@ -73,7 +73,7 @@ export const enhancedRateLimitRoutes = new Elysia({ prefix: '/api/rate-limit', n
    */
   .post(
     '/reset',
-    async ({ body }) => {
+    async ({ body }: any) => {
       await enhancedRateLimitService.reset(
         {
           ip: body.ip,
@@ -118,7 +118,7 @@ export const enhancedRateLimitRoutes = new Elysia({ prefix: '/api/rate-limit', n
    */
   .post(
     '/whitelist',
-    async ({ body }) => {
+    async ({ body }: any) => {
       enhancedRateLimitService.addToWhitelist(body.ip);
 
       logger.info('IP added to whitelist', {
@@ -149,7 +149,7 @@ export const enhancedRateLimitRoutes = new Elysia({ prefix: '/api/rate-limit', n
    */
   .post(
     '/blacklist',
-    async ({ body }) => {
+    async ({ body }: any) => {
       enhancedRateLimitService.addToBlacklist(body.ip);
 
       logger.info('IP added to blacklist', {
@@ -180,7 +180,7 @@ export const enhancedRateLimitRoutes = new Elysia({ prefix: '/api/rate-limit', n
    */
   .put(
     '/bypass-config',
-    async ({ body }) => {
+    async ({ body }: any) => {
       enhancedRateLimitService.updateBypassConfig(body);
 
       logger.info('Bypass configuration updated', {
@@ -215,7 +215,7 @@ export const enhancedRateLimitRoutes = new Elysia({ prefix: '/api/rate-limit', n
    */
   .put(
     '/adaptive-config',
-    async ({ body }) => {
+    async ({ body }: any) => {
       enhancedRateLimitService.updateAdaptiveConfig(body);
 
       logger.info('Adaptive configuration updated', {
@@ -298,7 +298,7 @@ export const enhancedRateLimitRoutes = new Elysia({ prefix: '/api/rate-limit', n
    */
   .post(
     '/test',
-    async ({ body }) => {
+    async ({ body }: any) => {
       const key: RateLimitKey = {
         ip: body.ip,
         endpoint: body.endpoint,

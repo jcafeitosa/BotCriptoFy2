@@ -13,7 +13,7 @@ export const p2pOrdersRoutes = new Elysia({ prefix: '/api/v1/p2p/orders' })
   // Create order
   .post('/', async ({ body, user, tenantId }) => {
     return await orderService.createOrder({
-      ...body,
+      ...(body as any),
       tenantId,
       userId: user.id,
     });

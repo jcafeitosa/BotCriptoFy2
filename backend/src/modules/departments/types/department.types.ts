@@ -22,9 +22,9 @@ export type DepartmentType =
  * Create Department Request
  */
 export interface CreateDepartmentRequest {
-  tenantId: string;
   name: string;
   slug: string;
+  code?: string | null;
   description?: string;
   type: DepartmentType;
   settings?: Record<string, any>;
@@ -38,6 +38,7 @@ export interface CreateDepartmentRequest {
 export interface UpdateDepartmentRequest {
   name?: string;
   slug?: string;
+  code?: string | null;
   description?: string;
   isActive?: boolean;
   settings?: Record<string, any>;
@@ -49,10 +50,10 @@ export interface UpdateDepartmentRequest {
  * Department Filter
  */
 export interface DepartmentFilter {
-  tenantId?: string;
   type?: DepartmentType;
   isActive?: boolean;
   search?: string;
+  parentId?: string | null;
 }
 
 /**
@@ -83,6 +84,7 @@ export interface DepartmentHierarchyNode {
   id: string;
   name: string;
   slug: string;
+  code?: string | null;
   type: DepartmentType;
   isActive: boolean;
   parentId: string | null;
@@ -101,6 +103,7 @@ export interface DepartmentSummary {
   tenantId: string;
   name: string;
   slug: string;
+  code?: string | null;
   type: DepartmentType;
   description?: string | null;
   isActive: boolean;

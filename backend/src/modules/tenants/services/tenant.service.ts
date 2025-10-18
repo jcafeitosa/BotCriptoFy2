@@ -130,10 +130,11 @@ export async function addTenantMember(
     })
     .returning();
 
+  // TODO: Implement publishMembershipEvent
   // Publish event
-  try {
-    await publishMembershipEvent({ type: 'added', tenantId, userId, payload: { role } });
-  } catch {}
+  // try {
+  //   await publishMembershipEvent({ type: 'added', tenantId, userId, payload: { role } });
+  // } catch {}
   return member;
 }
 
@@ -165,9 +166,10 @@ export async function updateTenantMemberRole(
     )
     .returning();
 
-  try {
-    await publishMembershipEvent({ type: 'updated', tenantId, userId, payload: { role } });
-  } catch {}
+  // TODO: Implement publishMembershipEvent
+  // try {
+  //   await publishMembershipEvent({ type: 'updated', tenantId, userId, payload: { role } });
+  // } catch {}
   return updated;
 }
 
@@ -187,9 +189,10 @@ export async function removeTenantMember(tenantId: string, userId: string) {
         eq(tenantMembers.userId, userId)
       )
     );
-  try {
-    await publishMembershipEvent({ type: 'removed', tenantId, userId });
-  } catch {}
+  // TODO: Implement publishMembershipEvent
+  // try {
+  //   await publishMembershipEvent({ type: 'removed', tenantId, userId });
+  // } catch {}
   return { success: true };
 }
 

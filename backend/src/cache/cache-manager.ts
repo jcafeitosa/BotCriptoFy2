@@ -41,6 +41,13 @@ const DEFAULT_CONFIGS: Record<string, CacheConfig> = {
     enabled: true,
     maxKeys: 50000,
   },
+  [CacheNamespace.DEPARTMENTS]: {
+    namespace: CacheNamespace.DEPARTMENTS,
+    defaultTTL: 120, // 2 minutes
+    strategy: 'write-through' as CacheStrategy,
+    enabled: true,
+    maxKeys: 20000,
+  },
   [CacheNamespace.RATE_LIMIT]: {
     namespace: CacheNamespace.RATE_LIMIT,
     defaultTTL: 60, // 1 minute

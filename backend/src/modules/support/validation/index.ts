@@ -16,7 +16,7 @@ export * from './knowledge-base.validation';
 export * from './automations.validation';
 
 // Canned Responses (inline due to simplicity)
-import { z } from 'elysia';
+import { z } from 'zod';
 
 export const createCannedResponseSchema = z.object({
   title: z

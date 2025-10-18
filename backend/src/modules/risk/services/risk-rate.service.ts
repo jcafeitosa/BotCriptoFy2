@@ -169,7 +169,7 @@ export class RiskRateService {
         throw new Error(`Treasury API error: ${response.status} ${response.statusText}`);
       }
 
-      const data: TreasuryResponse = await response.json();
+      const data = await response.json() as TreasuryResponse;
       
       if (!data.data || data.data.length === 0) {
         throw new Error('No data from Treasury API');
@@ -216,7 +216,7 @@ export class RiskRateService {
         throw new Error(`FRED API error: ${response.status} ${response.statusText}`);
       }
 
-      const data: FredResponse = await response.json();
+      const data = await response.json() as FredResponse;
       
       if (!data.observations || data.observations.length === 0) {
         throw new Error('No data from FRED API');

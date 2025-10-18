@@ -21,7 +21,6 @@ export const portfolioRoutes = new Elysia({ prefix: '/api/v1/portfolio' })
    */
   .get(
     '/analytics',
-    { beforeHandle: [requirePermission('wallets', 'read')] },
     async ({ user, tenantId }: any) => {
       logger.info('Getting portfolio analytics', { userId: user.id });
 
@@ -30,13 +29,14 @@ export const portfolioRoutes = new Elysia({ prefix: '/api/v1/portfolio' })
       return result;
     },
     {
+      beforeHandle: [requirePermission('wallets', 'read')] as any,
       detail: {
-        tags: ['Banco - Portfolio'],
+        tags: ['Banco - Portfolio'] as any,
         summary: 'Get portfolio analytics',
         description:
           'Get complete portfolio analytics including total value, P&L, allocation, and top gainers/losers',
       },
-    }
+    } as any
   )
 
   /**
@@ -45,7 +45,6 @@ export const portfolioRoutes = new Elysia({ prefix: '/api/v1/portfolio' })
    */
   .get(
     '/assets/:asset/stats',
-    { beforeHandle: [requirePermission('wallets', 'read')] },
     async ({ params, tenantId }: any) => {
       logger.info('Getting asset statistics', { asset: params.asset });
 
@@ -54,6 +53,7 @@ export const portfolioRoutes = new Elysia({ prefix: '/api/v1/portfolio' })
       return result;
     },
     {
+      beforeHandle: [requirePermission('wallets', 'read')] as any,
       params: t.Object({
         asset: t.String(),
       }),
@@ -62,7 +62,7 @@ export const portfolioRoutes = new Elysia({ prefix: '/api/v1/portfolio' })
         summary: 'Get asset statistics',
         description: 'Get platform-wide statistics for a specific asset',
       },
-    }
+    } as any
   )
 
   /**
@@ -71,7 +71,6 @@ export const portfolioRoutes = new Elysia({ prefix: '/api/v1/portfolio' })
    */
   .get(
     '/wallets/:id/activity',
-    { beforeHandle: [requirePermission('wallets', 'read')] },
     async ({ params, query }: any) => {
       logger.info('Getting wallet activity', {
         walletId: params.id,
@@ -84,6 +83,7 @@ export const portfolioRoutes = new Elysia({ prefix: '/api/v1/portfolio' })
       return result;
     },
     {
+      beforeHandle: [requirePermission('wallets', 'read')] as any,
       params: t.Object({
         id: t.String(),
       }),
@@ -91,7 +91,7 @@ export const portfolioRoutes = new Elysia({ prefix: '/api/v1/portfolio' })
         days: t.Optional(t.String()),
       }),
       detail: {
-        tags: ['Banco - Portfolio'],
+        tags: ['Banco - Portfolio'] as any,
         summary: 'Get wallet activity',
         description: 'Get daily activity statistics for a wallet over a period of days',
       },
@@ -104,7 +104,6 @@ export const portfolioRoutes = new Elysia({ prefix: '/api/v1/portfolio' })
    */
   .get(
     '/prices/:asset',
-    { beforeHandle: [requirePermission('wallets', 'read')] },
     async ({ params }: any) => {
       logger.info('Getting asset price', { asset: params.asset });
 
@@ -123,13 +122,14 @@ export const portfolioRoutes = new Elysia({ prefix: '/api/v1/portfolio' })
       };
     },
     {
+      beforeHandle: [requirePermission('wallets', 'read')] as any,
       params: t.Object({
         asset: t.Union([
           t.Literal('BTC'), t.Literal('ETH'), t.Literal('USDT'), t.Literal('USDC'), t.Literal('BNB'), t.Literal('SOL'), t.Literal('ADA'), t.Literal('DOT'), t.Literal('MATIC'), t.Literal('AVAX'), t.Literal('BRL'), t.Literal('USD'),
         ]),
       }),
       detail: {
-        tags: ['Banco - Prices'],
+        tags: ['Banco - Prices'] as any,
         summary: 'Get asset price',
         description: 'Get current price for a specific asset from CoinGecko',
       },
@@ -142,7 +142,6 @@ export const portfolioRoutes = new Elysia({ prefix: '/api/v1/portfolio' })
    */
   .post(
     '/prices',
-    { beforeHandle: [requirePermission('wallets', 'read')] },
     async ({ body }: any) => {
       logger.info('Getting multiple asset prices', { assets: body.assets });
 
@@ -154,13 +153,14 @@ export const portfolioRoutes = new Elysia({ prefix: '/api/v1/portfolio' })
       };
     },
     {
+      beforeHandle: [requirePermission('wallets', 'read')] as any,
       body: t.Object({
         assets: t.Array(t.Union([
           t.Literal('BTC'), t.Literal('ETH'), t.Literal('USDT'), t.Literal('USDC'), t.Literal('BNB'), t.Literal('SOL'), t.Literal('ADA'), t.Literal('DOT'), t.Literal('MATIC'), t.Literal('AVAX'), t.Literal('BRL'), t.Literal('USD'),
         ])),
       }),
       detail: {
-        tags: ['Banco - Prices'],
+        tags: ['Banco - Prices'] as any,
         summary: 'Get multiple asset prices',
         description: 'Get current prices for multiple assets in a single request',
       },
@@ -173,7 +173,6 @@ export const portfolioRoutes = new Elysia({ prefix: '/api/v1/portfolio' })
    */
   .post(
     '/convert',
-    { beforeHandle: [requirePermission('trading', 'read')] },
     async ({ body }: any) => {
       logger.info('Converting assets', {
         from: body.fromAsset,
@@ -203,6 +202,7 @@ export const portfolioRoutes = new Elysia({ prefix: '/api/v1/portfolio' })
       };
     },
     {
+      beforeHandle: [requirePermission('trading', 'read')] as any,
       body: t.Object({
         fromAsset: t.Union([
           t.Literal('BTC'), t.Literal('ETH'), t.Literal('USDT'), t.Literal('USDC'), t.Literal('BNB'), t.Literal('SOL'), t.Literal('ADA'), t.Literal('DOT'), t.Literal('MATIC'), t.Literal('AVAX'), t.Literal('BRL'), t.Literal('USD'),
@@ -213,7 +213,7 @@ export const portfolioRoutes = new Elysia({ prefix: '/api/v1/portfolio' })
         amount: t.Number({ minimum: 0.00000001 }),
       }),
       detail: {
-        tags: ['Banco - Prices'],
+        tags: ['Banco - Prices'] as any,
         summary: 'Convert between assets',
         description: 'Convert an amount from one asset to another using current prices',
       },
@@ -226,7 +226,6 @@ export const portfolioRoutes = new Elysia({ prefix: '/api/v1/portfolio' })
    */
   .post(
     '/update-allocation',
-    { beforeHandle: [requirePermission('trading', 'read')] },
     async ({ user }: any) => {
       logger.info('Updating portfolio allocation', { userId: user.id });
 
@@ -238,8 +237,9 @@ export const portfolioRoutes = new Elysia({ prefix: '/api/v1/portfolio' })
       };
     },
     {
+      beforeHandle: [requirePermission('trading', 'read')] as any,
       detail: {
-        tags: ['Banco - Portfolio'],
+        tags: ['Banco - Portfolio'] as any,
         summary: 'Update portfolio allocation',
         description: 'Recalculate and update asset allocation percentages for user portfolio',
       },

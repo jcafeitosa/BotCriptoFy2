@@ -372,17 +372,17 @@ class EnhancedRateLimitService {
 
     try {
       // Use Redis pipeline for atomic operations
-      const pipeline = redis.pipeline();
-      
+      const pipeline: any = redis.pipeline();
+
       // Remove expired entries (sliding window)
       pipeline.zremrangebyscore(redisKey, '-inf', windowStart);
-      
+
       // Count current requests
       pipeline.zcard(redisKey);
-      
+
       // Add current request with timestamp
       pipeline.zadd(redisKey, now, `${now}-${Math.random()}`);
-      
+
       // Set expiration
       pipeline.expire(redisKey, Math.ceil(config.windowMs / 1000));
       

@@ -1,10 +1,10 @@
 /**
  * Rate Limiting Middleware
- * Redis-based rate limiting for Support module endpoints
+ * Simple counter-based rate limiting for Support module endpoints
  */
 
 import { Elysia } from 'elysia';
-import { redis } from '@/cache/redis-client';
+import { get as redisGet, set as redisSet } from '@/utils/redis';
 import logger from '@/utils/logger';
 
 /**
@@ -32,18 +32,13 @@ export interface RateLimitConfig {
   keyGenerator?: (context: any) => string;
 
   /**
-   * Skip function (e.g., skip for admins)
+   * Skip rate limiting for certain requests
    */
   skip?: (context: any) => boolean;
-
-  /**
-   * Handler for rate limit exceeded
-   */
-  onLimitExceeded?: (context: any, remaining: number, resetTime: Date) => void;
 }
 
 /**
- * Default Rate Limit Configurations
+ * Pre-configured rate limits for Support module
  */
 export const RATE_LIMITS = {
   // Ticket creation: 20 per 5 minutes
@@ -67,7 +62,7 @@ export const RATE_LIMITS = {
     keyPrefix: 'rl:support:update',
   },
 
-  // Search operations: 30 per minute
+  // Search: 30 per minute
   SEARCH: {
     max: 30,
     windowSeconds: 60,
@@ -93,7 +88,7 @@ export const RATE_LIMITS = {
  * Generate Redis key for rate limiting
  */
 function generateKey(context: any, keyPrefix: string): string {
-  const userId = context.session?.userId || 'anonymous';
+  const userId = context.userId || 'anonymous';
   const ip = context.request?.headers?.get('x-forwarded-for') ||
              context.request?.headers?.get('x-real-ip') ||
              'unknown';
@@ -102,140 +97,119 @@ function generateKey(context: any, keyPrefix: string): string {
 }
 
 /**
- * Rate Limiting Plugin
+ * Simple counter-based rate limiting
  */
 export function rateLimit(config: RateLimitConfig) {
   return new Elysia()
-    .derive(async ({ request, session, set }) => {
+    .derive(async (context) => {
       // Check if should skip
-      if (config.skip && config.skip({ request, session })) {
+      if (config.skip && config.skip(context)) {
         return {};
       }
 
       // Generate key
       const keyGenerator = config.keyGenerator || ((ctx) => generateKey(ctx, config.keyPrefix || 'rl:support'));
-      const key = keyGenerator({ request, session });
-
-      const now = Date.now();
-      const windowMs = config.windowSeconds * 1000;
-      const windowStart = now - windowMs;
+      const key = keyGenerator(context);
 
       try {
-        // Use Redis sorted set for sliding window
-        const multi = redis.multi();
-
-        // Remove old entries
-        multi.zremrangebyscore(key, 0, windowStart);
-
-        // Add current request
-        multi.zadd(key, now, `${now}-${Math.random()}`);
-
-        // Count requests in window
-        multi.zcard(key);
-
-        // Set expiry
-        multi.expire(key, config.windowSeconds + 1);
-
-        const results = await multi.exec();
-
-        // Extract count from results
-        // results = [[null, removed], [null, added], [null, count], [null, expiry]]
-        const count = results?.[2]?.[1] as number || 0;
-
-        const remaining = Math.max(0, config.max - count);
-        const resetTime = new Date(now + windowMs);
-
-        // Set rate limit headers
-        set.headers = {
-          ...set.headers,
-          'X-RateLimit-Limit': config.max.toString(),
-          'X-RateLimit-Remaining': remaining.toString(),
-          'X-RateLimit-Reset': resetTime.toISOString(),
-        };
+        // Get current count
+        const countStr = await redisGet(key);
+        const count = countStr ? parseInt(countStr, 10) : 0;
 
         // Check if limit exceeded
-        if (count > config.max) {
-          logger.warn('Rate limit exceeded', {
-            key,
-            count,
-            max: config.max,
-            window: config.windowSeconds,
+        if (count >= config.max) {
+          const resetTime = Math.ceil(Date.now() / 1000) + config.windowSeconds;
+
+          context.set.status = 429;
+          Object.assign(context.set.headers, {
+            'X-RateLimit-Limit': config.max.toString(),
+            'X-RateLimit-Remaining': '0',
+            'X-RateLimit-Reset': resetTime.toString(),
+            'Retry-After': config.windowSeconds.toString(),
           });
 
-          // Call custom handler if provided
-          if (config.onLimitExceeded) {
-            config.onLimitExceeded({ request, session, set }, remaining, resetTime);
-          }
-
-          set.status = 429;
-          throw new Error(
-            JSON.stringify({
-              error: 'Too Many Requests',
-              message: `Rate limit exceeded. Try again in ${Math.ceil((resetTime.getTime() - now) / 1000)} seconds.`,
-              retryAfter: resetTime.toISOString(),
-              limit: config.max,
-              window: `${config.windowSeconds}s`,
-            })
-          );
+          throw new Error('Rate limit exceeded. Please try again later.');
         }
 
-        return { rateLimitRemaining: remaining };
+        // Increment counter
+        let newCount: number;
+        if (count === 0) {
+          // First request in window - set with expiry
+          await redisSet(key, '1', config.windowSeconds);
+          newCount = 1;
+        } else {
+          // Increment existing counter
+          newCount = count + 1;
+          await redisSet(key, newCount.toString(), config.windowSeconds);
+        }
+
+        const remaining = Math.max(0, config.max - newCount);
+        const resetTime = Math.ceil(Date.now() / 1000) + config.windowSeconds;
+
+        // Set rate limit headers
+        Object.assign(context.set.headers, {
+          'X-RateLimit-Limit': config.max.toString(),
+          'X-RateLimit-Remaining': remaining.toString(),
+          'X-RateLimit-Reset': resetTime.toString(),
+        });
+
+        return {};
       } catch (error) {
-        // If Redis is down, log error but don't block request
-        logger.error('Rate limit check failed', {
+        // If rate limiting fails (e.g., Redis down), log but allow request
+        logger.error('Rate limiting error', {
           error: error instanceof Error ? error.message : String(error),
           key,
         });
 
-        // In case of Redis failure, allow request but log
-        if (error instanceof Error && error.message.startsWith('{')) {
-          // This is our custom rate limit error, re-throw it
-          throw error;
-        }
-
-        // Redis connection error - allow request
-        return { rateLimitRemaining: config.max };
+        // Graceful degradation - allow request if rate limiting fails
+        return {};
       }
     });
 }
 
 /**
- * Preset rate limiters
+ * Pre-configured rate limiters for common operations
  */
 export const rateLimiters = {
+  /**
+   * Rate limit for ticket creation
+   */
   createTicket: () => rateLimit(RATE_LIMITS.CREATE_TICKET),
+
+  /**
+   * Rate limit for listing tickets
+   */
   listTickets: () => rateLimit(RATE_LIMITS.LIST_TICKETS),
+
+  /**
+   * Rate limit for update operations
+   */
   updateOperations: () => rateLimit(RATE_LIMITS.UPDATE_OPERATIONS),
+
+  /**
+   * Rate limit for search operations
+   */
   search: () => rateLimit(RATE_LIMITS.SEARCH),
+
+  /**
+   * Rate limit for file uploads
+   */
   fileUpload: () => rateLimit(RATE_LIMITS.FILE_UPLOAD),
+
+  /**
+   * General rate limit
+   */
   general: () => rateLimit(RATE_LIMITS.GENERAL),
+
+  /**
+   * Custom rate limit with admin skip
+   */
+  withAdminSkip: (config: Omit<RateLimitConfig, 'skip'>) =>
+    rateLimit({
+      ...config,
+      skip: (context) => {
+        // Skip rate limiting for admins
+        return context.userRole === 'admin' || context.userRole === 'owner';
+      },
+    }),
 };
-
-/**
- * Skip rate limiting for admin users
- */
-export function skipForAdmins(context: any): boolean {
-  const role = context.session?.role;
-  return role === 'super_admin' || role === 'admin';
-}
-
-/**
- * Custom error handler for rate limit exceeded
- */
-export function logRateLimitExceeded(context: any, remaining: number, resetTime: Date): void {
-  const userId = context.session?.userId || 'anonymous';
-  const ip = context.request?.headers?.get('x-forwarded-for') || 'unknown';
-
-  logger.warn('Rate limit exceeded for user', {
-    userId,
-    ip,
-    remaining,
-    resetTime: resetTime.toISOString(),
-    endpoint: context.request?.url,
-  });
-
-  // Could also:
-  // - Send notification to monitoring
-  // - Flag user for abuse
-  // - Add to blocklist if repeated violations
-}

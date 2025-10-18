@@ -28,7 +28,7 @@ export const documentsRoutes = new Elysia({ prefix: '/documents' })
         }
 
         // Extract file
-        const { file, ...metadata } = body;
+        const { file, ...metadata } = body as any;
 
         if (!file) {
           set.status = 400;
@@ -392,7 +392,7 @@ export const documentsRoutes = new Elysia({ prefix: '/documents' })
           throw new BadRequestError('User has no tenant membership');
         }
 
-        const { file } = body;
+        const { file } = body as any;
 
         if (!file) {
           set.status = 400;

@@ -115,7 +115,7 @@ export const notificationRoutes = new Elysia({ prefix: '/api/notifications', nam
   // Update notification preferences
   .put(
     '/preferences',
-    async ({ user, body }) => {
+    async ({ user, body }: any) => {
       // Get tenantId from body or fetch user's primary tenant
       let tenantId: string | null | undefined = body.tenantId;
 

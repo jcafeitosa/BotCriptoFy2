@@ -71,6 +71,20 @@
       "when": 1760632359567,
       "tag": "0009_living_bloodscream",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1760636000001,
+      "tag": "0020_departments_hierarchy",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1760636100000,
+      "tag": "0021_create_department_members",
+      "breakpoints": true
     }
   ]
 }

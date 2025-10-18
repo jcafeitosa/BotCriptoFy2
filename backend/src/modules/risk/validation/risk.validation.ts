@@ -1,4 +1,5 @@
 // @ts-nocheck
+// TODO: Fix TypeScript errors - requires risk module refactoring
 /**
  * Risk Validation Schemas
  * Zod schemas for comprehensive validation

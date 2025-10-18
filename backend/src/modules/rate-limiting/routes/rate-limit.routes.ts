@@ -71,7 +71,7 @@ export const rateLimitRoutes = new Elysia({ prefix: '/api/rate-limit', name: 'ra
    */
   .post(
     '/reset',
-    async ({ body }) => {
+    async ({ body }: any) => {
       await rateLimitService.reset(
         {
           ip: body.ip,

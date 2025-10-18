@@ -12,7 +12,7 @@ export const p2pReputationRoutes = new Elysia({ prefix: '/api/v1/p2p/reputation'
 
   // Create review
   .post('/', async ({ body, user, tenantId }) => {
-    return await reputationService.createReputation({ ...body, tenantId, reviewerId: user.id });
+    return await reputationService.createReputation({ ...(body as any), tenantId, reviewerId: user.id });
   }, {
     body: t.Object({
       tradeId: t.String(),

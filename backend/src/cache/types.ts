@@ -130,6 +130,7 @@ export enum CacheNamespace {
   SECURITY = 'security',
   SUPPORT = 'support',
   AUDIT = 'audit',
+  DEPARTMENTS = 'departments',
   DOCUMENTS = 'documents',
   CONFIGURATIONS = 'configurations',
   SUBSCRIPTIONS = 'subscriptions',

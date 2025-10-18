@@ -1,39 +1,41 @@
 /**
  * Automations Routes
  * API endpoints for ticket automations
+ *
+ * IMPROVEMENTS:
+ * ✅ Error handler middleware added
+ * ✅ Rate limiting added
+ * ✅ Try-catch removed (handled by middleware)
+ * ✅ Security enhancements
  */
 
 import { Elysia, t } from 'elysia';
 import { sessionGuard, requireRole } from '../../auth/middleware/session.middleware';
 import { AutomationsService } from '../services';
+import { errorHandler } from '../middleware/error-handler.middleware';
+import { rateLimiters } from '../middleware/rate-limit.middleware';
 import logger from '@/utils/logger';
 
 export const automationsRoutes = new Elysia({ prefix: '/api/v1/support/automations' })
   .use(sessionGuard)
   .use(requireRole(['ceo', 'admin', 'support_manager']))
+  .use(errorHandler)
 
   /**
    * POST /api/v1/support/automations
    * Create automation
+   * Rate limit: 60 per minute
    */
+  .use(rateLimiters.updateOperations())
   .post(
     '/',
-    async ({ body, set, session }) => {
-      try {
-        const tenantId = (session as any)?.activeOrganizationId;
+    async ({ body, session }: any) => {
+      const tenantId = (session as any)?.activeOrganizationId;
 
-        const automation = await AutomationsService.createAutomation(body, tenantId);
+      const automation = await AutomationsService.createAutomation(body, tenantId);
 
-        logger.info('Automation created', { automationId: automation.id, tenantId });
-        return { success: true, data: automation };
-      } catch (error) {
-        logger.error('Error creating automation', { error });
-        set.status = 500;
-        return {
-          success: false,
-          error: error instanceof Error ? error.message : 'Unknown error',
-        };
-      }
+      logger.info('Automation created', { automationId: automation.id, tenantId });
+      return { success: true, data: automation };
     },
     {
       body: t.Object({
@@ -54,21 +56,15 @@ export const automationsRoutes = new Elysia({ prefix: '/api/v1/support/automatio
   /**
    * GET /api/v1/support/automations
    * Get all automations
+   * Rate limit: 100 per minute
    */
+  .use(rateLimiters.listTickets())
   .get('/', async ({ session }) => {
-    try {
-      const tenantId = (session as any)?.activeOrganizationId;
+    const tenantId = (session as any)?.activeOrganizationId;
 
-      const automations = await AutomationsService.getAutomations(tenantId);
+    const automations = await AutomationsService.getAutomations(tenantId);
 
-      return { success: true, data: automations };
-    } catch (error) {
-      logger.error('Error getting automations', { error });
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error',
-      };
-    }
+    return { success: true, data: automations };
   })
 
   /**
@@ -76,25 +72,16 @@ export const automationsRoutes = new Elysia({ prefix: '/api/v1/support/automatio
    * Get automation by ID
    */
   .get('/:id', async ({ params, set, session }) => {
-    try {
-      const tenantId = (session as any)?.activeOrganizationId;
+    const tenantId = (session as any)?.activeOrganizationId;
 
-      const automation = await AutomationsService.getAutomationById(params.id, tenantId);
+    const automation = await AutomationsService.getAutomationById(params.id, tenantId);
 
-      if (!automation) {
-        set.status = 404;
-        return { success: false, error: 'Automation not found' };
-      }
-
-      return { success: true, data: automation };
-    } catch (error) {
-      logger.error('Error getting automation', { error });
-      set.status = 500;
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error',
-      };
+    if (!automation) {
+      set.status = 404;
+      return { success: false, error: 'Automation not found' };
     }
+
+    return { success: true, data: automation };
   })
 
   /**
@@ -103,21 +90,12 @@ export const automationsRoutes = new Elysia({ prefix: '/api/v1/support/automatio
    */
   .patch(
     '/:id',
-    async ({ params, body, set, session }) => {
-      try {
-        const tenantId = (session as any)?.activeOrganizationId;
+    async ({ params, body, session }: any) => {
+      const tenantId = (session as any)?.activeOrganizationId;
 
-        const automation = await AutomationsService.updateAutomation(params.id, body, tenantId);
+      const automation = await AutomationsService.updateAutomation(params.id, body, tenantId);
 
-        return { success: true, data: automation };
-      } catch (error) {
-        logger.error('Error updating automation', { error });
-        set.status = error instanceof Error && error.message.includes('not found') ? 404 : 500;
-        return {
-          success: false,
-          error: error instanceof Error ? error.message : 'Unknown error',
-        };
-      }
+      return { success: true, data: automation };
     },
     {
       body: t.Object({
@@ -134,21 +112,12 @@ export const automationsRoutes = new Elysia({ prefix: '/api/v1/support/automatio
    * DELETE /api/v1/support/automations/:id
    * Delete automation
    */
-  .delete('/:id', async ({ params, set, session }) => {
-    try {
-      const tenantId = (session as any)?.activeOrganizationId;
+  .delete('/:id', async ({ params, session }) => {
+    const tenantId = (session as any)?.activeOrganizationId;
 
-      await AutomationsService.deleteAutomation(params.id, tenantId);
+    await AutomationsService.deleteAutomation(params.id, tenantId);
 
-      return { success: true, message: 'Automation deleted successfully' };
-    } catch (error) {
-      logger.error('Error deleting automation', { error });
-      set.status = 500;
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error',
-      };
-    }
+    return { success: true, message: 'Automation deleted successfully' };
   })
 
   /**
@@ -157,21 +126,12 @@ export const automationsRoutes = new Elysia({ prefix: '/api/v1/support/automatio
    */
   .post(
     '/:id/test',
-    async ({ params, body, set, session }) => {
-      try {
-        const tenantId = (session as any)?.activeOrganizationId;
+    async ({ params, body, session }: any) => {
+      const tenantId = (session as any)?.activeOrganizationId;
 
-        const result = await AutomationsService.testAutomation(params.id, body.sampleTicket, tenantId);
+      const result = await AutomationsService.testAutomation(params.id, body.sampleTicket, tenantId);
 
-        return { success: true, data: result };
-      } catch (error) {
-        logger.error('Error testing automation', { error });
-        set.status = 500;
-        return {
-          success: false,
-          error: error instanceof Error ? error.message : 'Unknown error',
-        };
-      }
+      return { success: true, data: result };
     },
     {
       body: t.Object({

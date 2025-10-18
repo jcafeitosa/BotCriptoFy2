@@ -43,7 +43,6 @@ export interface RateLimitKey {
   endpoint: string;
   userAgent?: string;
   apiKey?: string;
-  tenantId?: string;
   country?: string;
   fingerprint?: string;
 }

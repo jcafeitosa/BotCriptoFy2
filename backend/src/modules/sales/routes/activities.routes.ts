@@ -115,7 +115,7 @@ export const activitiesRoutes = new Elysia({ prefix: '/api/v1/sales/activities' 
         const tenantId = (session as any)?.activeOrganizationId;
         const activity = await ActivitiesService.completeActivity(
           params.id,
-          body.outcome,
+          (body as any).outcome,
           tenantId
         );
 

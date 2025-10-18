@@ -7,6 +7,7 @@
  */
 
 import { Elysia, t } from 'elysia';
+import logger from '@/utils/logger';
 import { indicatorsService } from '../services/indicators.service';
 import { sessionGuard } from '../../auth/middleware/session.middleware';
 import { getUserPrimaryTenantId } from '../../tenants/services/membership.service';

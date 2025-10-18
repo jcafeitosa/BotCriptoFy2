@@ -20,7 +20,6 @@ export const expenseRoutes = new Elysia({ prefix: '/api/v1/expenses' })
    */
   .post(
     '/',
-    { beforeHandle: [requirePermission('financial', 'write')] },
     async ({ body, user, tenantId }: any) => {
       logger.info('Creating expense', { user: user?.id });
 
@@ -66,6 +65,7 @@ export const expenseRoutes = new Elysia({ prefix: '/api/v1/expenses' })
       };
     },
     {
+      beforeHandle: [requirePermission('financial', 'write')] as any,
       body: t.Object({
         expenseNumber: t.String(),
         title: t.String(),
@@ -84,7 +84,7 @@ export const expenseRoutes = new Elysia({ prefix: '/api/v1/expenses' })
         attachments: t.Optional(t.Any()),
         tags: t.Optional(t.Array(t.String())),
       }),
-    }
+    } as any
   )
 
   /**
@@ -93,7 +93,6 @@ export const expenseRoutes = new Elysia({ prefix: '/api/v1/expenses' })
    */
   .get(
     '/:id',
-    { beforeHandle: [requirePermission('financial', 'read')] },
     async ({ params, tenantId }: any) => {
       const result = await expenseService.getById(params.id, tenantId);
 
@@ -123,7 +122,6 @@ export const expenseRoutes = new Elysia({ prefix: '/api/v1/expenses' })
    */
   .get(
     '/',
-    { beforeHandle: [requirePermission('financial', 'read')] },
     async ({ query, tenantId }: any) => {
       const filters = {
         tenantId: tenantId,
@@ -153,6 +151,7 @@ export const expenseRoutes = new Elysia({ prefix: '/api/v1/expenses' })
       };
     },
     {
+      beforeHandle: [requirePermission('financial', 'read')] as any,
       query: t.Object({
         category: t.Optional(t.String()),
         status: t.Optional(t.String()),
@@ -162,7 +161,7 @@ export const expenseRoutes = new Elysia({ prefix: '/api/v1/expenses' })
         page: t.Optional(t.String()),
         pageSize: t.Optional(t.String()),
       }),
-    }
+    } as any
   )
 
   /**
@@ -171,7 +170,6 @@ export const expenseRoutes = new Elysia({ prefix: '/api/v1/expenses' })
    */
   .patch(
     '/:id',
-    { beforeHandle: [requirePermission('financial', 'write')] },
     async ({ params, body, user, tenantId }: any) => {
       // Convert paymentDate string to Date if provided
       const updateData = {
@@ -217,7 +215,6 @@ export const expenseRoutes = new Elysia({ prefix: '/api/v1/expenses' })
    */
   .delete(
     '/:id',
-    { beforeHandle: [requirePermission('financial', 'manage')] },
     async ({ params, tenantId }: any) => {
       const result = await expenseService.delete(params.id, tenantId);
 
@@ -235,10 +232,11 @@ export const expenseRoutes = new Elysia({ prefix: '/api/v1/expenses' })
       };
     },
     {
+      beforeHandle: [requirePermission('financial', 'write')] as any,
       params: t.Object({
         id: t.String(),
       }),
-    }
+    } as any
   )
 
   /**

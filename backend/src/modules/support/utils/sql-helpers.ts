@@ -171,3 +171,19 @@ export const safeJsonOps = {
    */
   hasKey: (column: PgColumn, key: string) => sql`${column} ? ${key}`,
 };
+
+/**
+ * Validate pagination limits
+ * Prevents excessive pagination and ensures valid values
+ */
+export function validatePaginationLimits(page: number, limit: number): void {
+  if (page < 1) {
+    throw new Error('Page must be greater than 0');
+  }
+  if (limit < 1) {
+    throw new Error('Limit must be greater than 0');
+  }
+  if (limit > 100) {
+    throw new Error('Limit cannot exceed 100');
+  }
+}

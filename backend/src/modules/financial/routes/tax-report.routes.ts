@@ -18,7 +18,6 @@ export const taxReportRoutes = new Elysia({ prefix: '/api/v1/tax-reports' })
    */
   .post(
     '/generate',
-    { beforeHandle: [requirePermission('financial', 'write')] },
     async ({ body, user, tenantId }: any) => {
       const {
         reportType,
@@ -79,7 +78,6 @@ export const taxReportRoutes = new Elysia({ prefix: '/api/v1/tax-reports' })
    */
   .post(
     '/generate/monthly',
-    { beforeHandle: [requirePermission('financial', 'write')] },
     async ({ body, user, tenantId }: any) => {
       const { year, month } = body;
 
@@ -129,7 +127,6 @@ export const taxReportRoutes = new Elysia({ prefix: '/api/v1/tax-reports' })
    */
   .get(
     '/',
-    { beforeHandle: [requirePermission('financial', 'read')] },
     async ({ query, tenantId }: any) => {
       const limit = query.limit ? parseInt(query.limit) : 50;
 
@@ -154,7 +151,6 @@ export const taxReportRoutes = new Elysia({ prefix: '/api/v1/tax-reports' })
    */
   .get(
     '/:reportId',
-    { beforeHandle: [requirePermission('financial', 'read')] },
     async ({ params, tenantId }: any) => {
       const { reportId } = params;
 

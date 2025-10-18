@@ -404,7 +404,7 @@ export const strategiesRoutes = new Elysia({ prefix: '/api/v1/strategies' })
    */
   .post(
     '/:id/signals/generate',
-    async ({ params }) => {
+    async ({ params }: any) => {
       logger.info('POST /api/v1/strategies/:id/signals/generate', { strategyId: params.id });
 
       const signal = await strategyService.generateSignal(params.id);
@@ -442,9 +442,9 @@ export const strategiesRoutes = new Elysia({ prefix: '/api/v1/strategies' })
 
       const backtest = await strategyService.runBacktest(user.id, tenantId, {
         strategyId: params.id,
-        startDate: new Date(body.startDate),
-        endDate: new Date(body.endDate),
-        initialCapital: body.initialCapital,
+        startDate: new Date((body as any).startDate),
+        endDate: new Date((body as any).endDate),
+        initialCapital: (body as any).initialCapital,
       });
 
       return {

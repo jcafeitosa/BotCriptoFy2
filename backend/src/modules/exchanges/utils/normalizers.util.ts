@@ -1,5 +1,4 @@
 import type {
-  ExchangeId,
   NormalizedBalance,
   NormalizedCandle,
   NormalizedOrderBook,
@@ -7,6 +6,7 @@ import type {
   NormalizedTrade,
   ExchangeMarketSummary,
 } from '../types/exchanges.types';
+import type { ExchangeId } from '@/modules/market-data/websocket/types';
 
 function safeNumber(value: unknown): number | null {
   if (value === null || value === undefined) {
